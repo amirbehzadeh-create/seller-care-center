@@ -17,15 +17,17 @@ func TestSplitMigrations(t *testing.T) {
 				t.Errorf("%s: statement still ends with ';'", e.Name())
 			}
 			first := strings.ToUpper(strings.Fields(s)[0])
-			if first != "CREATE" && first != "INSERT" {
+			switch first {
+			case "CREATE", "INSERT", "ALTER", "UPDATE":
+			default:
 				t.Errorf("%s: unexpected statement start %q", e.Name(), first)
 			}
 		}
 		total += len(stmts)
 	}
-	// 001: 17 CREATE TABLE; 002: 4 INSERT.
-	if total != 21 {
-		t.Fatalf("expected 21 statements, got %d", total)
+	// 001: 17 CREATE TABLE; 002: 4 INSERT; 003: ALTER, UPDATE, ALTER.
+	if total != 24 {
+		t.Fatalf("expected 24 statements, got %d", total)
 	}
 }
 

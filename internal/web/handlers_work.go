@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"net/http"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -320,18 +321,36 @@ func (s *Server) caseClose(w http.ResponseWriter, r *http.Request) {
 // ---------- sellers ----------
 
 func (s *Server) sellersPage(w http.ResponseWriter, r *http.Request) {
-	v := s.view(r, w, "جست‌وجوی سلر", "sellers")
+	v := s.view(r, w, "سلرها", "sellers")
 	q := strings.TrimSpace(latinDigits(r.URL.Query().Get("q")))
 	v.D["Q"] = q
-	if q != "" {
-		list, err := s.St.SearchSellers(r.Context(), q, 100)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		v.D["List"] = list
+	const perPage = 50
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	list, total, err := s.St.ListSellers(r.Context(), q, perPage, (page-1)*perPage)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	v.D["List"], v.D["Total"], v.D["Page"] = list, total, page
+	if page > 1 {
+		v.D["PrevURL"] = sellersURL(q, page-1)
+	}
+	if page*perPage < total {
+		v.D["NextURL"] = sellersURL(q, page+1)
 	}
 	s.render(w, "sellers", v)
+}
+
+func sellersURL(q string, page int) string {
+	u := url.Values{}
+	if q != "" {
+		u.Set("q", q)
+	}
+	u.Set("page", strconv.Itoa(page))
+	return "/sellers?" + u.Encode()
 }
 
 func (s *Server) sellerPage(w http.ResponseWriter, r *http.Request) {

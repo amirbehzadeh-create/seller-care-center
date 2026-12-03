@@ -21,13 +21,14 @@ type Seller struct {
 
 // UpsertSeller stores seller info; empty values never overwrite known ones.
 func UpsertSeller(ctx context.Context, q querier, sl Seller) error {
-	_, err := q.ExecContext(ctx, `INSERT INTO sellers (seller_id, name, phone, segment, updated_at) VALUES (?,?,?,?,?)
+	now := Now()
+	_, err := q.ExecContext(ctx, `INSERT INTO sellers (seller_id, name, phone, segment, created_at, updated_at) VALUES (?,?,?,?,?,?)
 		ON DUPLICATE KEY UPDATE
 		  name    = IF(VALUES(name)    <> '', VALUES(name),    name),
 		  phone   = IF(VALUES(phone)   <> '', VALUES(phone),   phone),
 		  segment = IF(VALUES(segment) <> '', VALUES(segment), segment),
 		  updated_at = VALUES(updated_at)`,
-		sl.ID, trunc(sl.Name, 255), trunc(sl.Phone, 64), trunc(sl.Segment, 16), Now())
+		sl.ID, trunc(sl.Name, 255), trunc(sl.Phone, 64), trunc(sl.Segment, 16), now, now)
 	return err
 }
 
@@ -41,24 +42,60 @@ func (s *Store) Seller(ctx context.Context, id int64) (*Seller, error) {
 	return sl, err
 }
 
-func (s *Store) SearchSellers(ctx context.Context, term string, limit int) ([]Seller, error) {
+// SellerRow is one line of the sellers list: every seller that ever entered the program, with a summary
+// of what happened to them.
+type SellerRow struct {
+	Seller
+	CreatedAt   time.Time
+	Signals     int
+	Calls       int
+	LastCall    sql.NullTime
+	CaseID      sql.NullInt64 // latest case, if any
+	CaseStatus  string        // open | closed | "" (never had a case)
+	CaseOutcome string
+}
+
+// ListSellers returns sellers newest first, optionally filtered by term (seller id prefix, name or phone),
+// and the total number of matches for paging.
+func (s *Store) ListSellers(ctx context.Context, term string, limit, offset int) ([]SellerRow, int, error) {
 	term = strings.TrimSpace(term)
-	like := "%" + term + "%"
-	rows, err := s.DB.QueryContext(ctx, `SELECT seller_id, name, phone, segment, updated_at FROM sellers
-		WHERE CAST(seller_id AS CHAR) = ? OR name LIKE ? OR phone LIKE ? ORDER BY updated_at DESC LIMIT ?`, term, like, like, limit)
+	where, args := "", []any{}
+	if term != "" {
+		where = `WHERE CAST(s.seller_id AS CHAR) LIKE ? OR s.name LIKE ? OR s.phone LIKE ?`
+		like := "%" + escapeLike(term) + "%"
+		args = append(args, escapeLike(term)+"%", like, like)
+	}
+	var total int
+	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sellers s `+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.seller_id, s.name, s.phone, s.segment, s.created_at, s.updated_at,
+		  (SELECT COUNT(*) FROM signals g WHERE g.seller_id = s.seller_id),
+		  (SELECT COUNT(*) FROM calls c WHERE c.seller_id = s.seller_id),
+		  (SELECT MAX(c.called_at) FROM calls c WHERE c.seller_id = s.seller_id),
+		  k.id, COALESCE(k.status, ''), COALESCE(k.outcome, '')
+		FROM sellers s
+		LEFT JOIN cases k ON k.id = (SELECT MAX(k2.id) FROM cases k2 WHERE k2.seller_id = s.seller_id)
+		`+where+` ORDER BY s.created_at DESC, s.seller_id DESC LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
-	var out []Seller
+	var out []SellerRow
 	for rows.Next() {
-		var sl Seller
-		if err := rows.Scan(&sl.ID, &sl.Name, &sl.Phone, &sl.Segment, &sl.UpdatedAt); err != nil {
-			return nil, err
+		var r SellerRow
+		if err := rows.Scan(&r.ID, &r.Name, &r.Phone, &r.Segment, &r.CreatedAt, &r.UpdatedAt,
+			&r.Signals, &r.Calls, &r.LastCall, &r.CaseID, &r.CaseStatus, &r.CaseOutcome); err != nil {
+			return nil, 0, err
 		}
-		out = append(out, sl)
+		out = append(out, r)
 	}
-	return out, rows.Err()
+	return out, total, rows.Err()
+}
+
+// escapeLike makes % and _ in user input match literally in a LIKE pattern.
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
 // SellerContact returns the last successful call and the last "unreachable" closure of a seller.

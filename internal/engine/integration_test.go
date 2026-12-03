@@ -97,6 +97,27 @@ func TestIntegrationFullFlow(t *testing.T) {
 	if run.CasesNew != 0 || run.SignalsNew != 1 {
 		t.Fatalf("run B should attach to existing case: %+v", run)
 	}
+	// The sellers list shows everyone who ever entered, with reason counts and the latest case.
+	all, total, err := st.ListSellers(ctx, "", 50, 0)
+	if err != nil || total != 3 || len(all) != 3 {
+		t.Fatalf("ListSellers all: total=%d len=%d err=%v", total, len(all), err)
+	}
+	for _, r := range all {
+		if r.CreatedAt.IsZero() || r.CaseStatus != "open" || !r.CaseID.Valid {
+			t.Fatalf("ListSellers row: %+v", r)
+		}
+		if want := map[int64]int{1: 1, 2: 2, 3: 1}[r.ID]; r.Signals != want {
+			t.Fatalf("seller %d signals=%d want %d", r.ID, r.Signals, want)
+		}
+	}
+	for term, want := range map[string]int{"thr": 1, "2": 1, "0913": 1, "9999": 0, "%": 0} {
+		if _, n, err := st.ListSellers(ctx, term, 50, 0); err != nil || n != want {
+			t.Fatalf("ListSellers(%q) = %d, want %d (err=%v)", term, n, want, err)
+		}
+	}
+	if page2, n, err := st.ListSellers(ctx, "", 2, 2); err != nil || n != 3 || len(page2) != 1 {
+		t.Fatalf("ListSellers page 2: len=%d total=%d err=%v", len(page2), n, err)
+	}
 	q, err := st.DayQueue(ctx, today)
 	if err != nil {
 		t.Fatal(err)

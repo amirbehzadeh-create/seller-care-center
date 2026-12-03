@@ -1,17 +1,38 @@
 {{define "content"}}
-<h1>جست‌وجوی سلر</h1>
+<h1>سلرها</h1>
 <form method="get" action="/sellers" class="row">
-  <input name="q" value="{{.D.Q}}" placeholder="شناسه، نام یا شماره" autofocus>
+  <input name="q" value="{{.D.Q}}" placeholder="نام، شناسه یا شمارهٔ سلر" autofocus>
   <button class="primary">جست‌وجو</button>
+  {{if .D.Q}}<a href="/sellers">نمایش همه</a>{{end}}
 </form>
-{{if .D.Q}}
 {{if .D.List}}
+<p class="muted">{{if .D.Q}}{{fa .D.Total}} سلر با «{{.D.Q}}» پیدا شد.{{else}}همهٔ سلرهایی که تا به الان وارد Seller Care Center شده‌اند، با هر وضعیت تماس: {{fa .D.Total}} سلر، جدیدترین ورود اول.{{end}}</p>
 <div class="tbl"><table>
-  <thead><tr><th>شناسه</th><th>نام</th><th>شماره</th><th>سگمنت</th><th>آخرین به‌روزرسانی</th></tr></thead>
+  <thead><tr><th>شناسه</th><th>نام</th><th>شماره</th><th>سگمنت</th><th>اولین ورود</th><th>دلیل‌ها</th><th>تماس‌ها</th><th>آخرین تماس</th><th>وضعیت</th></tr></thead>
   <tbody>{{range .D.List}}
-  <tr><td class="mono"><a href="/sellers/{{.ID}}">{{.ID}}</a></td><td>{{.Name}}</td><td class="mono">{{.Phone}}</td><td>{{.Segment}}</td><td>{{jdt .UpdatedAt}}</td></tr>
+  <tr>
+    <td class="mono"><a href="/sellers/{{.ID}}">{{.ID}}</a></td>
+    <td>{{.Name}}</td>
+    <td class="mono">{{.Phone}}</td>
+    <td>{{.Segment}}</td>
+    <td>{{jdt .CreatedAt}}</td>
+    <td>{{fa .Signals}}</td>
+    <td>{{fa .Calls}}</td>
+    <td>{{if .LastCall.Valid}}{{jdt .LastCall.Time}}{{else}}—{{end}}</td>
+    <td>{{if eq .CaseStatus "open"}}<a class="badge s-open" href="/cases/{{.CaseID.Int64}}">پروندهٔ باز</a>{{else if eq .CaseStatus "closed"}}<span class="badge s-closed">{{outcomeName .CaseOutcome}}</span>{{else}}<span class="badge">بدون پرونده</span>{{end}}</td>
+  </tr>
   {{end}}</tbody>
 </table></div>
-{{else}}<p class="muted">سلری پیدا نشد.</p>{{end}}
+{{if or .D.PrevURL .D.NextURL}}
+<div class="pager">
+  {{with .D.PrevURL}}<a href="{{.}}">› صفحهٔ قبل</a>{{end}}
+  <span class="muted">صفحهٔ {{fa .D.Page}}</span>
+  {{with .D.NextURL}}<a href="{{.}}">صفحهٔ بعد ‹</a>{{end}}
+</div>
+{{end}}
+{{else if .D.Q}}
+<p class="muted">سلری با «{{.D.Q}}» تا به الان وارد Seller Care Center نشده است.</p>
+{{else}}
+<p class="muted">هنوز هیچ سلری وارد Seller Care Center نشده است. با اجرای سناریوها سلرها اینجا اضافه می‌شوند.</p>
 {{end}}
 {{end}}
