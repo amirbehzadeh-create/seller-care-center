@@ -83,6 +83,13 @@ func TestIntegrationFullFlow(t *testing.T) {
 	if run.CasesNew != 3 || run.SignalsNew != 3 {
 		t.Fatalf("run A: %+v", run)
 	}
+	// A manual run counts as today's run for the scheduler (from a time before it, not after it).
+	if n, err := st.DoneRunsSince(ctx, idA, time.Now().Add(-time.Hour)); err != nil || n != 1 {
+		t.Fatalf("DoneRunsSince before the manual run: n=%d err=%v", n, err)
+	}
+	if n, err := st.DoneRunsSince(ctx, idA, time.Now().Add(time.Hour)); err != nil || n != 0 {
+		t.Fatalf("DoneRunsSince after the manual run: n=%d err=%v", n, err)
+	}
 	run, err = e.RunScenario(ctx, idB, "manual", 0)
 	if err != nil {
 		t.Fatal(err)

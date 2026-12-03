@@ -809,6 +809,14 @@ func (s *Store) Runs(ctx context.Context, scenarioID int64, limit int) ([]Run, e
 	return out, rows.Err()
 }
 
+// DoneRunsSince counts successful or still running runs of a scenario since t, whatever started them
+// (schedule, admin button or CLI).
+func (s *Store) DoneRunsSince(ctx context.Context, scenarioID int64, since time.Time) (n int, err error) {
+	err = s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM runs
+		WHERE scenario_id=? AND status IN ('success','running') AND started_at >= ?`, scenarioID, since.UTC()).Scan(&n)
+	return
+}
+
 // ScheduledRunsSince returns (ok-or-running count, failed count, last failure time) of scheduled runs since t.
 func (s *Store) ScheduledRunsSince(ctx context.Context, scenarioID int64, since time.Time) (okOrRunning, failed int, lastFail sql.NullTime, err error) {
 	err = s.DB.QueryRowContext(ctx, `SELECT

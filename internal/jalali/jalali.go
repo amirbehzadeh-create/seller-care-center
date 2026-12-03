@@ -109,6 +109,17 @@ func Format(t time.Time) string {
 	return fmt.Sprintf("%04d/%02d/%02d", y, m, d)
 }
 
+// FaDigits converts ASCII digits in s to Persian digits.
+func FaDigits(s string) string {
+	r := []rune(s)
+	for i, c := range r {
+		if c >= '0' && c <= '9' {
+			r[i] = '۰' + (c - '0')
+		}
+	}
+	return string(r)
+}
+
 var weekdayNames = [7]string{"شنبه", "یکشنبه", "دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه"}
 
 // WeekdayName returns the Persian weekday name of t's calendar day.

@@ -30,6 +30,21 @@ func TestSuppressionAfterSuccess(t *testing.T) {
 	}
 }
 
+func TestSuppressionNoteWording(t *testing.T) {
+	succ := day(2026, 12, 3) // 1405/09/12
+	cd := Cooldown{SuccessDays: 14}
+	cases := map[time.Time]string{
+		day(2026, 12, 3): "تماس موفق در ۱۴۰۵/۰۹/۱۲ (امروز)؛ تا ۱۴۰۵/۰۹/۲۶ کال جدید ساخته نمی‌شود",
+		day(2026, 12, 4): "تماس موفق در ۱۴۰۵/۰۹/۱۲ (دیروز)؛ تا ۱۴۰۵/۰۹/۲۶ کال جدید ساخته نمی‌شود",
+		day(2026, 12, 8): "تماس موفق در ۱۴۰۵/۰۹/۱۲ (۵ روز پیش)؛ تا ۱۴۰۵/۰۹/۲۶ کال جدید ساخته نمی‌شود",
+	}
+	for today, want := range cases {
+		if got := CheckSuppression(Contact{LastSuccess: &succ}, cd, today).Note; got != want {
+			t.Errorf("%s:\n got  %s\n want %s", today.Format("2006-01-02"), got, want)
+		}
+	}
+}
+
 func TestSuppressionTakesLongest(t *testing.T) {
 	succ := day(2026, 12, 1)
 	unr := day(2026, 12, 5)

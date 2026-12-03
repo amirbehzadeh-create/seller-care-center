@@ -41,12 +41,11 @@ func CheckSuppression(c Contact, cd Cooldown, today time.Time) Suppression {
 		d := planner.Day(*at)
 		until := d.AddDate(0, 0, days)
 		if today.Before(until) {
-			ago := int(today.Sub(d).Hours() / 24)
 			s := Suppression{
 				Suppressed: true,
 				Until:      until,
-				Note: fmt.Sprintf("%s در %s (%d روز پیش)؛ تا %s کال جدید ساخته نمی‌شود",
-					label, jalali.Format(d), ago, jalali.Format(until)),
+				Note: jalali.FaDigits(fmt.Sprintf("%s در %s (%s)؛ تا %s کال جدید ساخته نمی‌شود",
+					label, jalali.Format(d), daysAgo(int(today.Sub(d).Hours()/24)), jalali.Format(until))),
 			}
 			if !best.Suppressed || s.Until.After(best.Until) {
 				best = s
@@ -56,6 +55,18 @@ func CheckSuppression(c Contact, cd Cooldown, today time.Time) Suppression {
 	try(c.LastSuccess, cd.SuccessDays, "تماس موفق")
 	try(c.LastUnreachable, cd.UnreachableDays, "پرونده با «در دسترس نبود» بسته شد")
 	return best
+}
+
+// daysAgo phrases a past calendar-day distance for notes shown to agents.
+func daysAgo(n int) string {
+	switch n {
+	case 0:
+		return "امروز"
+	case 1:
+		return "دیروز"
+	default:
+		return fmt.Sprintf("%d روز پیش", n)
+	}
 }
 
 // FailReason is the admin-configured behaviour of one failure reason.

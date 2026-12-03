@@ -301,21 +301,8 @@ func formInt(r *http.Request, k string, def int) int {
 
 // ---------- template helpers ----------
 
-var faDigits = []rune("۰۱۲۳۴۵۶۷۸۹")
-
 // fa converts ASCII digits to Persian digits.
-func fa(v any) string {
-	s := fmt.Sprint(v)
-	var b strings.Builder
-	for _, r := range s {
-		if r >= '0' && r <= '9' {
-			b.WriteRune(faDigits[r-'0'])
-		} else {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
+func fa(v any) string { return jalali.FaDigits(fmt.Sprint(v)) }
 
 // latinDigits converts Persian/Arabic digits to ASCII.
 func latinDigits(s string) string {

@@ -27,6 +27,19 @@ func TestDueTodayMonthly(t *testing.T) {
 	}
 }
 
+func TestSlotStart(t *testing.T) {
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	now := time.Date(2026, 12, 3, 22, 57, 0, 0, tz)
+	got := SlotStart(now, 10, 0)
+	if want := time.Date(2026, 12, 3, 10, 0, 0, 0, tz); !got.Equal(want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	// 10:00 Tehran is 06:30 UTC: the bound passed to the DB must be the same instant.
+	if got.UTC().Hour() != 6 || got.UTC().Minute() != 30 {
+		t.Fatalf("UTC instant %v", got.UTC())
+	}
+}
+
 func TestParseHHMM(t *testing.T) {
 	if h, m, err := ParseHHMM("09:30"); err != nil || h != 9 || m != 30 {
 		t.Fatal("parse")

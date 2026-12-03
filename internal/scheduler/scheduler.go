@@ -113,6 +113,11 @@ func ParseHHMM(s string) (int, int, error) {
 
 const maxScheduledFailuresPerDay = 3
 
+// SlotStart is today's scheduled run time (h:m on now's calendar day, in now's location).
+func SlotStart(now time.Time, h, m int) time.Time {
+	return time.Date(now.Year(), now.Month(), now.Day(), h, m, 0, 0, now.Location())
+}
+
 func (s *Scheduler) isDue(ctx context.Context, sc *store.Scenario, now time.Time) (bool, string) {
 	if !sc.Active || sc.ScheduleKind == "manual" || !sc.SourceID.Valid {
 		return false, ""
@@ -133,6 +138,15 @@ func (s *Scheduler) isDue(ctx context.Context, sc *store.Scenario, now time.Time
 	}
 	if ok, _ := sources.InAllowedHours(src.AllowedHours, now.Hour()); !ok {
 		return false, "outside allowed hours"
+	}
+	// A successful run started at or after today's scheduled time already gave fresh data, even if an
+	// admin started it by hand: do not query the source again. A manual run before that time does not count.
+	done, err := s.E.St.DoneRunsSince(ctx, sc.ID, SlotStart(now, h, m))
+	if err != nil {
+		return false, err.Error()
+	}
+	if done > 0 {
+		return false, ""
 	}
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	okRuns, failed, lastFail, err := s.E.St.ScheduledRunsSince(ctx, sc.ID, midnight)
