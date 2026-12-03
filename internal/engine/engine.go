@@ -178,6 +178,11 @@ func (e *Engine) Params(sc *store.Scenario, asOf time.Time) (map[string]any, err
 		"list_day":  local.Format("2006-01-02"),
 		"today":     local.Format("2006-01-02"),
 	}
+	for _, k := range []string{"seller_id", "detected_day", "first_detected_day"} {
+		if _, clash := p[k]; clash {
+			return nil, fmt.Errorf("نام پارامتر %s رزرو شده است", k)
+		}
+	}
 	for k, v := range builtins {
 		if _, clash := p[k]; clash {
 			return nil, fmt.Errorf("نام پارامتر %s رزرو شده است", k)
@@ -185,6 +190,19 @@ func (e *Engine) Params(sc *store.Scenario, asOf time.Time) (map[string]any, err
 		p[k] = v
 	}
 	return p, nil
+}
+
+// AddRecheckParams adds the recheck built-ins for one reason:
+//   - :seller_id
+//   - :detected_day: Tehran day the scenario last flagged this seller (its latest list run),
+//   - :first_detected_day: Tehran day it first flagged the seller for this reason.
+//
+// They let a recheck keep the comparison anchored to the day the problem was found
+// (e.g. CALL-08's "previous 30 days") while :list_day / :as_of move to the recheck moment.
+func (e *Engine) AddRecheckParams(p map[string]any, sellerID int64, firstSeen, lastSeen time.Time) {
+	p["seller_id"] = sellerID
+	p["first_detected_day"] = firstSeen.In(e.TZ).Format("2006-01-02")
+	p["detected_day"] = lastSeen.In(e.TZ).Format("2006-01-02")
 }
 
 // RunScenario executes a scenario query and turns its rows into signals, cases and tasks.
@@ -364,7 +382,16 @@ func (e *Engine) DryRun(ctx context.Context, sc *store.Scenario, recheck bool, s
 	q := sc.CandidateSQL
 	if recheck {
 		q = sc.RecheckSQL
-		params["seller_id"] = sellerID
+		// Use the seller's real detection days for this scenario when there are any; otherwise today.
+		first, last := time.Now(), time.Now()
+		if sc.ID > 0 {
+			if sg, err := e.St.LatestSignal(ctx, sellerID, sc.ID); err == nil {
+				first, last = sg.FirstSeenAt, sg.LastSeenAt
+			} else if !errors.Is(err, store.ErrNotFound) {
+				return nil, err
+			}
+		}
+		e.AddRecheckParams(params, sellerID, first, last)
 	}
 	res, err := e.Ex.Query(ctx, src, q, params, sources.PurposeTest)
 	if err != nil {
@@ -426,7 +453,7 @@ func (e *Engine) Review(ctx context.Context, caseID, userID int64, userName stri
 			lines = append(lines, ReviewLine{sg.ScenarioCode, "error", err.Error()})
 			continue
 		}
-		params["seller_id"] = sg.SellerID
+		e.AddRecheckParams(params, sg.SellerID, sg.FirstSeenAt, sg.LastSeenAt)
 		res, err := e.Ex.Query(ctx, src, sc.RecheckSQL, params, sources.PurposeRecheck)
 		if err != nil {
 			lines = append(lines, ReviewLine{sg.ScenarioCode, "error", err.Error()})

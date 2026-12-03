@@ -294,6 +294,22 @@ func (s *Store) SignalsOfSeller(ctx context.Context, sellerID int64, limit int) 
 	return scanSignals(rows)
 }
 
+// LatestSignal returns the most recent reason of one scenario for one seller, any status, or ErrNotFound.
+func (s *Store) LatestSignal(ctx context.Context, sellerID, scenarioID int64) (*Signal, error) {
+	rows, err := s.DB.QueryContext(ctx, signalSelect+`WHERE s.seller_id = ? AND s.scenario_id = ? ORDER BY s.id DESC LIMIT 1`, sellerID, scenarioID)
+	if err != nil {
+		return nil, err
+	}
+	list, err := scanSignals(rows)
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, ErrNotFound
+	}
+	return &list[0], nil
+}
+
 func (s *Store) SignalByID(ctx context.Context, id int64) (*Signal, error) {
 	rows, err := s.DB.QueryContext(ctx, signalSelect+`WHERE s.id = ?`, id)
 	if err != nil {

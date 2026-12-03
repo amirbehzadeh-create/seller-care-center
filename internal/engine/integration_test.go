@@ -54,7 +54,7 @@ func TestIntegrationFullFlow(t *testing.T) {
 	scA := store.Scenario{Code: "IT-A", Name: "A", Priority: 10, Active: true, SourceID: src, ParamsJSON: `{"k":"A"}`, ScheduleKind: "manual",
 		ScheduleTime: "10:00", ScheduleDay: 15, AutoResolveMissing: true,
 		CandidateSQL: `SELECT seller_id, seller_name, phone, kind FROM it_candidates WHERE active=1 AND kind=:k`,
-		RecheckSQL:   `SELECT seller_id FROM it_candidates WHERE active=1 AND kind=:k AND seller_id=:seller_id`}
+		RecheckSQL:   `SELECT seller_id FROM it_candidates WHERE active=1 AND kind=:k AND seller_id=:seller_id AND :first_detected_day <= :detected_day AND :detected_day <= :list_day`}
 	scB := scA
 	scB.Code, scB.Name, scB.Priority, scB.ParamsJSON = "IT-B", "B", 5, `{"k":"B"}`
 	idA, err := st.SaveScenario(ctx, scA, 0, "{}")
