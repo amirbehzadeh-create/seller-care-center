@@ -376,7 +376,7 @@ type planDay struct {
 
 func (s *Server) planPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	v := s.view(r, w, "برنامهٔ تماس و ظرفیت", "plan")
+	v := s.view(r, w, "برنامهٔ تماس و ظرفیت", "admin/plan")
 	cal, err := s.E.Calendar(ctx)
 	if err != nil {
 		s.fail(w, r, err)

@@ -20,7 +20,7 @@ import (
 
 func (s *Server) scenariosPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	v := s.view(r, w, "سناریوهای تماس", "admin")
+	v := s.view(r, w, "سناریوهای تماس", "admin/scenarios")
 	scs, err := s.St.Scenarios(ctx)
 	if err != nil {
 		s.fail(w, r, err)
@@ -80,7 +80,7 @@ func (s *Server) scenarioPriorities(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) scenarioEdit(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	v := s.view(r, w, "ویرایش سناریو", "admin")
+	v := s.view(r, w, "ویرایش سناریو", "admin/scenarios")
 	sc := &store.Scenario{Priority: 100, ScheduleKind: "manual", ScheduleTime: "10:00", ScheduleDay: 15, AutoResolveMissing: true, ParamsJSON: "{}"}
 	if id := pathID(r); id > 0 {
 		x, err := s.St.Scenario(ctx, id)
@@ -194,7 +194,7 @@ func (s *Server) scenarioSave(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sc, _ := s.scenarioFromForm(r)
 	action := r.FormValue("action")
-	v := s.view(r, w, "ویرایش سناریو", "admin")
+	v := s.view(r, w, "ویرایش سناریو", "admin/scenarios")
 	if sc.ID > 0 {
 		revs, _ := s.St.ScenarioRevisions(ctx, sc.ID)
 		runs, _ := s.St.Runs(ctx, sc.ID, 20)
@@ -266,7 +266,7 @@ func (s *Server) scenarioRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) runsPage(w http.ResponseWriter, r *http.Request) {
-	v := s.view(r, w, "سابقهٔ اجرای سناریوها", "runs")
+	v := s.view(r, w, "سابقهٔ اجرای سناریوها", "admin/runs")
 	runs, err := s.St.Runs(r.Context(), 0, 200)
 	if err != nil {
 		s.fail(w, r, err)
@@ -279,7 +279,7 @@ func (s *Server) runsPage(w http.ResponseWriter, r *http.Request) {
 // ---------- sources ----------
 
 func (s *Server) sourcesPage(w http.ResponseWriter, r *http.Request) {
-	v := s.view(r, w, "منابع داده", "admin")
+	v := s.view(r, w, "منابع داده", "admin/sources")
 	srcs, err := s.St.Sources(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -354,7 +354,7 @@ func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {
 // ---------- lists ----------
 
 func (s *Server) listsPage(w http.ResponseWriter, r *http.Request) {
-	v := s.view(r, w, "فهرست علت‌ها و برچسب‌ها", "admin")
+	v := s.view(r, w, "فهرست علت‌ها و برچسب‌ها", "admin/lists")
 	frs, err := s.St.FailReasons(r.Context(), false)
 	if err != nil {
 		s.fail(w, r, err)
@@ -431,7 +431,7 @@ var settingDefs = []settingDef{
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
-	v := s.view(r, w, "تنظیمات", "admin")
+	v := s.view(r, w, "تنظیمات", "admin/settings")
 	set, err := s.St.Settings(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -470,7 +470,7 @@ func (s *Server) settingsSave(w http.ResponseWriter, r *http.Request) {
 var usernameRe = regexp.MustCompile(`^[a-z0-9._-]{3,64}$`)
 
 func (s *Server) usersPage(w http.ResponseWriter, r *http.Request) {
-	v := s.view(r, w, "کاربران", "admin")
+	v := s.view(r, w, "کاربران", "admin/users")
 	us, err := s.St.Users(r.Context())
 	if err != nil {
 		s.fail(w, r, err)

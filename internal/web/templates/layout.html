@@ -16,12 +16,7 @@
     <a href="/today" class="{{if eq .Nav "today"}}on{{end}}">لیست تماس</a>
     <a href="/sellers" class="{{if eq .Nav "sellers"}}on{{end}}">سلرها</a>
     {{if isSup .User}}
-    <a href="/plan" class="{{if eq .Nav "plan"}}on{{end}}">برنامه و ظرفیت</a>
     <a href="/dashboard" class="{{if eq .Nav "dashboard"}}on{{end}}">داشبورد</a>
-    <a href="/admin/runs" class="{{if eq .Nav "runs"}}on{{end}}">اجراها</a>
-    {{end}}
-    {{if isAdmin .User}}
-    <a href="/admin/scenarios" class="{{if eq .Nav "admin"}}on{{end}}">ادمین</a>
     {{end}}
   </nav>
   <div class="me">
@@ -30,14 +25,23 @@
     <a href="/me/password">رمز</a>
     <form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="link">خروج</button></form>
   </div>
+  {{if isSup .User}}
+  <a class="admin-btn{{if inAdmin .Nav}} on{{end}}" href="{{if isAdmin .User}}/admin/scenarios{{else}}/plan{{end}}">ادمین</a>
+  {{end}}
 </header>
-{{if and (isAdmin .User) (eq .Nav "admin")}}
+{{if and (isSup .User) (inAdmin .Nav)}}
 <nav class="sub">
-  <a href="/admin/scenarios">سناریوها و اولویت</a>
-  <a href="/admin/sources">منابع داده</a>
-  <a href="/admin/lists">علت‌ها و برچسب‌ها</a>
-  <a href="/admin/settings">تنظیمات</a>
-  <a href="/admin/users">کاربران</a>
+  {{if isAdmin .User}}
+  <a href="/admin/scenarios" class="{{if eq .Nav "admin/scenarios"}}on{{end}}">سناریوها و اولویت</a>
+  {{end}}
+  <a href="/plan" class="{{if eq .Nav "admin/plan"}}on{{end}}">برنامه و ظرفیت</a>
+  <a href="/admin/runs" class="{{if eq .Nav "admin/runs"}}on{{end}}">اجراها</a>
+  {{if isAdmin .User}}
+  <a href="/admin/sources" class="{{if eq .Nav "admin/sources"}}on{{end}}">منابع داده</a>
+  <a href="/admin/lists" class="{{if eq .Nav "admin/lists"}}on{{end}}">علت‌ها و برچسب‌ها</a>
+  <a href="/admin/settings" class="{{if eq .Nav "admin/settings"}}on{{end}}">تنظیمات</a>
+  <a href="/admin/users" class="{{if eq .Nav "admin/users"}}on{{end}}">کاربران</a>
+  {{end}}
 </nav>
 {{end}}
 {{end}}

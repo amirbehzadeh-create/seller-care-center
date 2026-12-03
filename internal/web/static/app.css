@@ -56,7 +56,16 @@ main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 32px; display: flex
 .top nav a.on { background: var(--accent-tint); color: var(--accent-text); font-weight: 700; }
 .me { margin-inline-start: auto; display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
 .me > span:first-child { color: var(--ink); font-weight: 600; }
+.admin-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px; border-radius: 10px; font-weight: 700; font-size: 13.5px;
+  border: 1px solid var(--line); color: var(--ink); background: var(--paper);
+}
+.admin-btn::before { content: "⚙"; font-size: 15px; line-height: 1; color: var(--muted); }
+.admin-btn:hover { border-color: var(--accent); color: var(--accent-text); text-decoration: none; }
+.admin-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.admin-btn.on::before { color: #fff; }
 .sub { display: flex; gap: 2px; padding: 6px 20px; background: var(--paper); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.sub a.on { background: var(--accent-tint); color: var(--accent-text); font-weight: 700; }
 
 /* ---------- surfaces ---------- */
 .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); }
@@ -80,6 +89,8 @@ main { max-width: 1280px; margin: 0 auto; padding: 20px 16px 32px; display: flex
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.tight { gap: 6px; }
+/* Filter forms with stacked labels: line inputs and buttons up on their bottom edge, not their centre. */
+.row:has(> label:not(.chk):not(.radio)) { align-items: flex-end; }
 .inline { display: inline; }
 .sticky { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0; }
 

@@ -86,7 +86,7 @@ func TestRenderAllPages(t *testing.T) {
 		t.Fatalf("test covers %d pages, server has %d", len(pages), len(s.pages))
 	}
 	for name, d := range pages {
-		v := &View{Title: name, Nav: "admin", User: u, CSRF: "tok", Today: day, D: d, Flash: "ok", Err: "err"}
+		v := &View{Title: name, Nav: "admin/scenarios", User: u, CSRF: "tok", Today: day, D: d, Flash: "ok", Err: "err"}
 		var buf bytes.Buffer
 		if err := s.pages[name].ExecuteTemplate(&buf, "layout", v); err != nil {
 			t.Errorf("page %s: %v", name, err)
@@ -159,6 +159,44 @@ func TestParseDay(t *testing.T) {
 	for _, bad := range []string{"", "1405/13/01", "1405/07/31", "2026-02-30", "abc"} {
 		if _, err := parseDay(bad); err == nil {
 			t.Errorf("expected error for %q", bad)
+		}
+	}
+}
+
+// Agents never see the admin area; supervisors see only plan and runs in it; admins see all of it.
+func TestHeaderAdminAreaByRole(t *testing.T) {
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	e := &engine.Engine{TZ: tz, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s, err := New(e, e.Log, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := map[string]any{"Q": ""}
+	for _, tc := range []struct {
+		role, nav   string
+		want, avoid []string
+	}{
+		{store.RoleAgent, "sellers", nil, []string{"admin-btn", `href="/plan"`, `href="/admin/`, `href="/dashboard"`}},
+		{store.RoleSupervisor, "admin/plan", []string{`class="admin-btn on" href="/plan"`, `href="/plan" class="on"`, `href="/admin/runs"`},
+			[]string{`href="/admin/scenarios"`, `href="/admin/users"`}},
+		{store.RoleAdmin, "sellers", []string{`class="admin-btn" href="/admin/scenarios"`}, []string{`class="sub"`}},
+		{store.RoleAdmin, "admin/users", []string{`href="/admin/users" class="on"`, `href="/plan"`, `href="/admin/sources"`}, nil},
+	} {
+		v := &View{Title: "t", Nav: tc.nav, User: &store.User{ID: 1, Role: tc.role, DisplayName: "x"}, CSRF: "tok", D: d}
+		var buf bytes.Buffer
+		if err := s.pages["sellers"].ExecuteTemplate(&buf, "layout", v); err != nil {
+			t.Fatal(err)
+		}
+		html := buf.String()
+		for _, w := range tc.want {
+			if !strings.Contains(html, w) {
+				t.Errorf("%s on %s: missing %s", tc.role, tc.nav, w)
+			}
+		}
+		for _, a := range tc.avoid {
+			if strings.Contains(html, a) {
+				t.Errorf("%s on %s: must not contain %s", tc.role, tc.nav, a)
+			}
 		}
 	}
 }

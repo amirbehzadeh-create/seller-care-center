@@ -392,6 +392,7 @@ func (s *Server) funcs() template.FuncMap {
 			}
 			return false
 		},
+		"inAdmin": func(nav string) bool { return strings.HasPrefix(nav, "admin") },
 		"isAdmin": func(u *store.User) bool { return u != nil && u.Role == store.RoleAdmin },
 		"isSup":   func(u *store.User) bool { return u != nil && roleRank(u.Role) >= 2 },
 		"pct": func(a, b int) string {
