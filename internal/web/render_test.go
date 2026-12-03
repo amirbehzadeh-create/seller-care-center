@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"io"
 	"log/slog"
+	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -58,7 +60,7 @@ func TestRenderAllPages(t *testing.T) {
 			"Reasons": []openReason{{Signal: sig, Evidence: engine.ParseEvidence(sig.Evidence), Script: "سلام\nخوبید"}},
 			"Task":    task, "FailReasons": []store.FailReason{{Code: "no_answer", Label: "پاسخ نداد", RetryDays: 1, CountsAttempt: true}},
 			"Tags": []store.OutcomeTag{{Code: "charged", Label: "شارژ"}}, "Days": []dayOption{{Day: day, Label: "شنبه", Room: 0}, {Day: day, Label: "یک", Room: 3}},
-			"MaxAttempts": 3}),
+			"MaxAttempts": 3, "Form": callForm{Step: "auto"}}),
 		"seller":  merge(nil),
 		"sellers": {"Q": "x", "List": []store.Seller{*seller}},
 		"plan": {"Days": []planDay{{Day: day, Capacity: 20, Planned: 5, Pinned: 1, Done: 2, Override: true, Note: "n"}},
@@ -90,6 +92,55 @@ func TestRenderAllPages(t *testing.T) {
 		}
 		if !strings.Contains(buf.String(), "</html>") {
 			t.Errorf("page %s rendered incompletely", name)
+		}
+	}
+}
+
+// A refused call submit renders the case page again; everything the agent entered must still be there.
+func TestCaseFormKeepsEnteredValues(t *testing.T) {
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	e := &engine.Engine{TZ: tz, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s, err := New(e, e.Log, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	req := httptest.NewRequest("POST", "/cases/5/call", strings.NewReader(url.Values{
+		"result": {"failed"}, "fail_reason": {"no_answer"}, "step": {"pick_date"}, "pick_date": {"2026-12-05"},
+		"tags": {"charged"}, "notes": {"سلر گفت هفتهٔ بعد شارژ می‌کند <b>"},
+	}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if err := req.ParseForm(); err != nil {
+		t.Fatal(err)
+	}
+	d := map[string]any{"Case": &store.Case{ID: 5, SellerID: 1001, Status: "open"}, "Seller": &store.Seller{ID: 1001},
+		"History": []store.Signal{}, "Calls": []store.Call{}, "Cases": []store.Case{},
+		"Task":        &store.Task{ID: 9, CaseID: 5, AttemptNo: 1, PlannedDate: day},
+		"FailReasons": []store.FailReason{{Code: "busy", Label: "مشغول"}, {Code: "no_answer", Label: "پاسخ نداد"}},
+		"Tags":        []store.OutcomeTag{{Code: "charged", Label: "شارژ"}, {Code: "other", Label: "سایر"}},
+		"Days":        []dayOption{{Day: day.AddDate(0, 0, -1), Label: "جمعه", Room: 2}, {Day: day, Label: "شنبه", Room: 3}},
+		"MaxAttempts": 3, "Form": callFormFrom(req)}
+	v := &View{Title: "case", User: &store.User{ID: 1, Role: "agent"}, CSRF: "tok", Today: day, D: d, Err: "refused"}
+	var buf bytes.Buffer
+	if err := s.pages["case"].ExecuteTemplate(&buf, "layout", v); err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	for _, want := range []string{
+		`value="failed" checked`,
+		`value="no_answer" selected`,
+		`value="pick_date" selected`,
+		`value="2026-12-05"  selected`,
+		`value="charged" checked`,
+		`سلر گفت هفتهٔ بعد شارژ می‌کند &lt;b&gt;</textarea>`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, bad := range []string{`value="success" required checked`, `value="busy" selected`, `value="other" checked`, `value="auto" selected`} {
+		if strings.Contains(html, bad) {
+			t.Errorf("unexpected %q", bad)
 		}
 	}
 }

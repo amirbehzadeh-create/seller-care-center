@@ -247,12 +247,17 @@ func (s *Server) view(r *http.Request, w http.ResponseWriter, title, nav string)
 }
 
 func (s *Server) render(w http.ResponseWriter, page string, v *View) {
+	s.renderStatus(w, page, v, http.StatusOK)
+}
+
+func (s *Server) renderStatus(w http.ResponseWriter, page string, v *View, status int) {
 	t, ok := s.pages[page]
 	if !ok {
 		http.Error(w, "page not found: "+page, http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	if err := t.ExecuteTemplate(w, "layout", v); err != nil {
 		s.Log.Error("render", "page", page, "err", err)
 	}

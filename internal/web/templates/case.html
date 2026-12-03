@@ -45,30 +45,31 @@
   <h2>ثبت نتیجهٔ تماس</h2>
   <form method="post" action="/cases/{{$c.ID}}/call" class="stack" id="callform">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    {{$f := .D.Form}}
     <fieldset class="row">
-      <label class="radio"><input type="radio" name="result" value="success" required> تماس موفق (با سلر صحبت شد)</label>
-      <label class="radio"><input type="radio" name="result" value="failed"> تماس ناموفق</label>
+      <label class="radio"><input type="radio" name="result" value="success" required{{if eq $f.Result "success"}} checked{{end}}> تماس موفق (با سلر صحبت شد)</label>
+      <label class="radio"><input type="radio" name="result" value="failed"{{if eq $f.Result "failed"}} checked{{end}}> تماس ناموفق</label>
     </fieldset>
 
     <div class="when-failed">
       <label>علت ناموفق
         <select name="fail_reason">
           <option value="">انتخاب کنید</option>
-          {{range .D.FailReasons}}<option value="{{.Code}}">{{.Label}}{{if .CloseCase}} — پرونده بسته می‌شود{{else}} — تلاش مجدد پس از {{fa .RetryDays}} روز کاری{{end}}{{if not .CountsAttempt}} (جزو سقف تلاش نیست){{end}}</option>{{end}}
+          {{range .D.FailReasons}}<option value="{{.Code}}"{{if eq .Code $f.FailReason}} selected{{end}}>{{.Label}}{{if .CloseCase}} — پرونده بسته می‌شود{{else}} — تلاش مجدد پس از {{fa .RetryDays}} روز کاری{{end}}{{if not .CountsAttempt}} (جزو سقف تلاش نیست){{end}}</option>{{end}}
         </select>
       </label>
       <label>تماس بعدی
         <select name="step" id="step">
-          <option value="auto">خودکار طبق علت</option>
-          <option value="later_today">دوباره امروز (بعداً در همین روز)</option>
-          <option value="next_day">روز کاری بعد</option>
-          <option value="pick_date">روز مشخص</option>
-          <option value="close">پرونده بسته شود</option>
+          <option value="auto"{{if eq $f.Step "auto"}} selected{{end}}>خودکار طبق علت</option>
+          <option value="later_today"{{if eq $f.Step "later_today"}} selected{{end}}>دوباره امروز (بعداً در همین روز)</option>
+          <option value="next_day"{{if eq $f.Step "next_day"}} selected{{end}}>روز کاری بعد</option>
+          <option value="pick_date"{{if eq $f.Step "pick_date"}} selected{{end}}>روز مشخص</option>
+          <option value="close"{{if eq $f.Step "close"}} selected{{end}}>پرونده بسته شود</option>
         </select>
       </label>
       <label class="when-pick">روز تماس بعدی
         <select name="pick_date">
-          {{range .D.Days}}<option value="{{dkey .Day}}" {{if le .Room 0}}disabled{{end}}>{{.Label}} — جای خالی دستی: {{fa .Room}}</option>{{end}}
+          {{range .D.Days}}<option value="{{dkey .Day}}" {{if le .Room 0}}disabled{{end}}{{if eq (dkey .Day) $f.PickDate}} selected{{end}}>{{.Label}} — جای خالی دستی: {{fa .Room}}</option>{{end}}
         </select>
       </label>
       <p class="muted">سقف تلاش ناموفق: {{fa .D.MaxAttempts}}. با رسیدن به سقف، پرونده «در دسترس نبود» بسته می‌شود.</p>
@@ -76,11 +77,11 @@
 
     <fieldset>
       <legend>برچسب نتیجه (برای تماس موفق حداقل یکی، چندتایی)</legend>
-      <div class="tags">{{range .D.Tags}}<label class="chk"><input type="checkbox" name="tags" value="{{.Code}}"> {{.Label}}</label>{{end}}</div>
+      <div class="tags">{{range .D.Tags}}<label class="chk"><input type="checkbox" name="tags" value="{{.Code}}"{{if index $f.Tags .Code}} checked{{end}}> {{.Label}}</label>{{end}}</div>
     </fieldset>
     <p class="muted">«تماس موفق» یعنی کار این پرونده تمام است؛ فقط وقتی انتخاب کنید که خلاصهٔ حرف‌های سلر و حداقل یک برچسب نتیجه را ثبت می‌کنید. اگر صحبت نیمه‌کاره ماند، «ناموفق» با علت «درخواست تماس در زمان دیگر» بزنید.</p>
     <label>خلاصهٔ صحبت با سلر (برای تماس موفق الزامی، حداقل ۱۵ حرف)
-      <textarea name="notes" rows="5" placeholder="سلر چه گفت؟ مشکلش چه بود؟ چه قراری گذاشتیم؟"></textarea>
+      <textarea name="notes" rows="5" placeholder="سلر چه گفت؟ مشکلش چه بود؟ چه قراری گذاشتیم؟">{{$f.Notes}}</textarea>
     </label>
     <button class="primary">ثبت نتیجه</button>
   </form>

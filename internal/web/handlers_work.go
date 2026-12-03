@@ -79,7 +79,39 @@ type dayOption struct {
 	Room  int
 }
 
+// callForm is what the agent entered in the call form. After a refused submit the case page is rendered
+// again with these values, so a written summary is never lost.
+type callForm struct {
+	Result     string
+	FailReason string
+	Step       string
+	PickDate   string
+	Notes      string
+	Tags       map[string]bool
+}
+
+func callFormFrom(r *http.Request) callForm {
+	f := callForm{
+		Result:     r.FormValue("result"),
+		FailReason: r.FormValue("fail_reason"),
+		Step:       r.FormValue("step"),
+		PickDate:   r.FormValue("pick_date"),
+		Notes:      r.FormValue("notes"),
+		Tags:       map[string]bool{},
+	}
+	for _, t := range r.Form["tags"] {
+		f.Tags[t] = true
+	}
+	return f
+}
+
 func (s *Server) casePage(w http.ResponseWriter, r *http.Request) {
+	s.renderCase(w, r, callForm{Step: policy.StepAuto}, "")
+}
+
+// renderCase shows the case page. A non-empty errMsg means a refused call submit: the form keeps the
+// entered values and the response status is 422.
+func (s *Server) renderCase(w http.ResponseWriter, r *http.Request, form callForm, errMsg string) {
 	ctx := r.Context()
 	id := pathID(r)
 	c, err := s.St.Case(ctx, id)
@@ -138,7 +170,13 @@ func (s *Server) casePage(w http.ResponseWriter, r *http.Request) {
 	v.D["Tags"] = tags
 	v.D["Days"] = days
 	v.D["MaxAttempts"] = s.St.SettingInt(ctx, "max_attempts", 3)
-	s.render(w, "case", v)
+	v.D["Form"] = form
+	status := http.StatusOK
+	if errMsg != "" {
+		v.Err = errMsg
+		status = http.StatusUnprocessableEntity
+	}
+	s.renderStatus(w, "case", v, status)
 }
 
 // dayOptions lists upcoming working days (after today) with remaining room for manually pinned calls.
@@ -235,16 +273,17 @@ func (s *Server) caseCall(w http.ResponseWriter, r *http.Request) {
 		Notes:      r.FormValue("notes"),
 		Step:       r.FormValue("step"),
 	}
+	// On any refusal, render the page again instead of redirecting, so the summary and choices survive.
 	if in.Step == policy.StepPickDate {
 		d, err := parseDay(r.FormValue("pick_date"))
 		if err != nil {
-			s.redirectMsg(w, r, fmt.Sprintf("/cases/%d", id), "", err.Error())
+			s.renderCase(w, r, callFormFrom(r), err.Error())
 			return
 		}
 		in.PickDate = d
 	}
 	if err := s.E.RecordCall(r.Context(), in); err != nil {
-		s.redirectMsg(w, r, fmt.Sprintf("/cases/%d", id), "", err.Error())
+		s.renderCase(w, r, callFormFrom(r), err.Error())
 		return
 	}
 	s.redirectMsg(w, r, "/today", "نتیجهٔ تماس ثبت شد", "")
