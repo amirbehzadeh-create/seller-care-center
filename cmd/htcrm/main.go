@@ -1,4 +1,4 @@
-// Command htcrm is the Human Touch call-planning CRM.
+// Command htcrm is Seller Care Center, the Human Touch call-planning CRM.
 //
 //	htcrm serve                    run the web app + scheduler (applies migrations first)
 //	htcrm migrate                  apply database migrations

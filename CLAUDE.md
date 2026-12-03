@@ -1,6 +1,6 @@
-# CLAUDE.md — Human Touch CRM (htcrm)
+# CLAUDE.md — Seller Care Center (htcrm)
 
-Internal call-planning CRM for Digikala Ads "Human Touch": admin-defined scenario queries build call lists of sellers,
+Seller Care Center: internal call-planning CRM for the Digikala Ads "Human Touch" program: admin-defined scenario queries build call lists of sellers,
 calls are planned against daily capacity, agents record outcomes, supervisors watch a dashboard.
 Owner: Amir (Senior PM, Digikala Ads). UI language: Persian, RTL. Reply to the user in the language of their message.
 

@@ -3,7 +3,7 @@
 #   sudo cp .env.example /etc/htcrm.env   # then edit, chmod 600
 #   sudo cp deploy/htcrm.service /etc/systemd/system/ && sudo systemctl enable --now htcrm
 [Unit]
-Description=Human Touch call-planning CRM
+Description=Seller Care Center (Human Touch call-planning CRM)
 After=network-online.target
 
 [Service]
