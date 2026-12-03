@@ -1,11 +1,10 @@
 # شروع کار در Claude Code
 
-۱. پوشهٔ پروژه را جدا کنید (پیشنهاد: بیرون از والت Obsidian) و git را راه بیندازید:
+۱. کد روی repo خصوصی `github.com/amirbehzadeh-create/seller-care-center` است (بیرون از والت Obsidian):
 
 ```bash
-cp -R "~/Desktop/Chat GPT/DK Project/human-touch-crm" ~/code/human-touch-crm
-cd ~/code/human-touch-crm
-git init && git add -A && git commit -m "Human Touch CRM: initial base"
+git clone https://github.com/amirbehzadeh-create/seller-care-center.git ~/code/seller-care-center
+cd ~/code/seller-care-center
 claude
 ```
 

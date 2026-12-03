@@ -49,7 +49,7 @@
 پیش‌نیاز: Docker Desktop. (Go روی سیستم لازم نیست؛ ساخت و تست داخل Docker انجام می‌شود.)
 
 ```bash
-cd human-touch-crm
+cd seller-care-center
 make up            # ساخت ایمیج، بالا آمدن MySQL 8.4 و اپ روی http://127.0.0.1:8080
 make admin         # ساخت کاربر ادمین (رمز را می‌پرسد، حداقل ۸ کاراکتر)
 make demo          # تعریف منبع دادهٔ نمونه و سه سناریوی نمونه (DEMO-08 / DEMO-10 / DEMO-03)
