@@ -3,6 +3,7 @@ package engine
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +50,16 @@ func TestDocQueriesValidate(t *testing.T) {
 			t.Errorf("%s: %v", f, err)
 			continue
 		}
-		p, _ := e.Params(&store.Scenario{}, time.Now())
+		// A "-- params: {...}" line in the file holds the scenario parameters to paste into the panel.
+		sc := &store.Scenario{}
+		if m := regexp.MustCompile(`(?m)^-- params: (\{.*\})\s*$`).FindStringSubmatch(string(body)); m != nil {
+			sc.ParamsJSON = m[1]
+		}
+		p, err := e.Params(sc, time.Now())
+		if err != nil {
+			t.Errorf("%s: params: %v", f, err)
+			continue
+		}
 		if strings.Contains(filepath.Base(f), "recheck") {
 			e.AddRecheckParams(p, 1, time.Now(), time.Now())
 		}
