@@ -1,63 +1,55 @@
 {{define "content"}}
 <h1>علت‌های تماس ناموفق</h1>
 <p class="muted">برای هر علت مشخص کنید پرونده بسته شود یا چند روز کاری بعد خودکار دوباره تماس گرفته شود، و آیا جزو سقف تلاش حساب شود.</p>
-<div class="tbl"><table>
-  <thead><tr><th>کد</th><th>عنوان</th><th>بستن پرونده</th><th>تلاش مجدد پس از (روز کاری)</th><th>جزو سقف تلاش</th><th>فعال</th><th>ترتیب</th><th></th></tr></thead>
+{{/* One form per row; each field sits in its own cell and joins the row's form through the form attribute, so columns line up with the header. */}}
+<div class="tbl"><table class="edit">
+  <thead><tr><th>کد</th><th>عنوان</th><th class="c">بستن پرونده</th><th class="c">تلاش مجدد پس از (روز کاری)</th><th class="c">جزو سقف تلاش</th><th class="c">فعال</th><th class="c">ترتیب</th><th></th></tr></thead>
   <tbody>
-  {{range .D.FailReasons}}
-  <tr><td colspan="8">
-    <form method="post" action="/admin/failreasons/save" class="row tight">
-      <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="code" value="{{.Code}}">
-      <span class="mono w8">{{.Code}}</span>
-      <input name="label" value="{{.Label}}" required>
-      <label class="chk"><input type="checkbox" name="close_case" value="1" {{if .CloseCase}}checked{{end}}> بستن</label>
-      <input name="retry_days" value="{{.RetryDays}}" size="3" inputmode="numeric">
-      <label class="chk"><input type="checkbox" name="counts_attempt" value="1" {{if .CountsAttempt}}checked{{end}}> سقف</label>
-      <label class="chk"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}> فعال</label>
-      <input name="sort" value="{{.Sort}}" size="3" inputmode="numeric">
-      <button class="link">ذخیره</button>
-    </form>
-  </td></tr>
+  {{range .D.FailReasons}}{{$f := printf "fr-%s" .Code}}
+  <tr>
+    <td class="mono">{{.Code}}</td>
+    <td><input form="{{$f}}" name="label" value="{{.Label}}" required aria-label="عنوان"></td>
+    <td class="c"><input form="{{$f}}" type="checkbox" name="close_case" value="1" {{if .CloseCase}}checked{{end}} aria-label="بستن پرونده"></td>
+    <td class="c"><input form="{{$f}}" class="num" name="retry_days" value="{{.RetryDays}}" inputmode="numeric" aria-label="تلاش مجدد پس از (روز کاری)"></td>
+    <td class="c"><input form="{{$f}}" type="checkbox" name="counts_attempt" value="1" {{if .CountsAttempt}}checked{{end}} aria-label="جزو سقف تلاش"></td>
+    <td class="c"><input form="{{$f}}" type="checkbox" name="active" value="1" {{if .Active}}checked{{end}} aria-label="فعال"></td>
+    <td class="c"><input form="{{$f}}" class="num" name="sort" value="{{.Sort}}" inputmode="numeric" aria-label="ترتیب"></td>
+    <td><form id="{{$f}}" method="post" action="/admin/failreasons/save"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="code" value="{{.Code}}"><button class="link">ذخیره</button></form></td>
+  </tr>
   {{end}}
-  <tr><td colspan="8">
-    <form method="post" action="/admin/failreasons/save" class="row tight">
-      <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <input name="code" placeholder="code" required dir="ltr" size="10">
-      <input name="label" placeholder="عنوان علت جدید" required>
-      <label class="chk"><input type="checkbox" name="close_case" value="1"> بستن</label>
-      <input name="retry_days" value="1" size="3">
-      <label class="chk"><input type="checkbox" name="counts_attempt" value="1" checked> سقف</label>
-      <label class="chk"><input type="checkbox" name="active" value="1" checked> فعال</label>
-      <input name="sort" value="100" size="3">
-      <button class="primary">افزودن</button>
-    </form>
-  </td></tr>
+  <tr class="new">
+    <td><input form="fr-new" name="code" placeholder="code" required dir="ltr" size="12" aria-label="کد"></td>
+    <td><input form="fr-new" name="label" placeholder="عنوان علت جدید" required aria-label="عنوان"></td>
+    <td class="c"><input form="fr-new" type="checkbox" name="close_case" value="1" aria-label="بستن پرونده"></td>
+    <td class="c"><input form="fr-new" class="num" name="retry_days" value="1" inputmode="numeric" aria-label="تلاش مجدد پس از (روز کاری)"></td>
+    <td class="c"><input form="fr-new" type="checkbox" name="counts_attempt" value="1" checked aria-label="جزو سقف تلاش"></td>
+    <td class="c"><input form="fr-new" type="checkbox" name="active" value="1" checked aria-label="فعال"></td>
+    <td class="c"><input form="fr-new" class="num" name="sort" value="100" inputmode="numeric" aria-label="ترتیب"></td>
+    <td><form id="fr-new" method="post" action="/admin/failreasons/save"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="primary">افزودن</button></form></td>
+  </tr>
   </tbody>
 </table></div>
 
 <h1>برچسب‌های نتیجهٔ تماس</h1>
-<div class="tbl"><table><tbody>
-  {{range .D.Tags}}
-  <tr><td>
-    <form method="post" action="/admin/tags/save" class="row tight">
-      <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="code" value="{{.Code}}">
-      <span class="mono w8">{{.Code}}</span>
-      <input name="label" value="{{.Label}}" required>
-      <label class="chk"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}> فعال</label>
-      <input name="sort" value="{{.Sort}}" size="3">
-      <button class="link">ذخیره</button>
-    </form>
-  </td></tr>
+<div class="tbl"><table class="edit">
+  <thead><tr><th>کد</th><th>عنوان</th><th class="c">فعال</th><th class="c">ترتیب</th><th></th></tr></thead>
+  <tbody>
+  {{range .D.Tags}}{{$f := printf "tg-%s" .Code}}
+  <tr>
+    <td class="mono">{{.Code}}</td>
+    <td><input form="{{$f}}" name="label" value="{{.Label}}" required aria-label="عنوان"></td>
+    <td class="c"><input form="{{$f}}" type="checkbox" name="active" value="1" {{if .Active}}checked{{end}} aria-label="فعال"></td>
+    <td class="c"><input form="{{$f}}" class="num" name="sort" value="{{.Sort}}" inputmode="numeric" aria-label="ترتیب"></td>
+    <td><form id="{{$f}}" method="post" action="/admin/tags/save"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="code" value="{{.Code}}"><button class="link">ذخیره</button></form></td>
+  </tr>
   {{end}}
-  <tr><td>
-    <form method="post" action="/admin/tags/save" class="row tight">
-      <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <input name="code" placeholder="code" required dir="ltr" size="10">
-      <input name="label" placeholder="عنوان برچسب جدید" required>
-      <label class="chk"><input type="checkbox" name="active" value="1" checked> فعال</label>
-      <input name="sort" value="100" size="3">
-      <button class="primary">افزودن</button>
-    </form>
-  </td></tr>
-</tbody></table></div>
+  <tr class="new">
+    <td><input form="tg-new" name="code" placeholder="code" required dir="ltr" size="12" aria-label="کد"></td>
+    <td><input form="tg-new" name="label" placeholder="عنوان برچسب جدید" required aria-label="عنوان"></td>
+    <td class="c"><input form="tg-new" type="checkbox" name="active" value="1" checked aria-label="فعال"></td>
+    <td class="c"><input form="tg-new" class="num" name="sort" value="100" inputmode="numeric" aria-label="ترتیب"></td>
+    <td><form id="tg-new" method="post" action="/admin/tags/save"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="primary">افزودن</button></form></td>
+  </tr>
+  </tbody>
+</table></div>
 {{end}}

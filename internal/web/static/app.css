@@ -135,6 +135,14 @@ button:disabled { opacity: .6; cursor: wait; }
 .mono { font-family: var(--mono); direction: ltr; unicode-bidi: isolate; }
 .nowrap { white-space: nowrap; }
 .w8 { min-width: 9em; display: inline-block; }
+/* Editable tables: one form per row, fields in their own cells. */
+table.edit td { vertical-align: middle; }
+table.edit th.c, table.edit td.c { text-align: center; }
+table.edit td > input:not([type="checkbox"]) { width: 100%; min-width: 9em; }
+table.edit td > input.num { width: 5em; min-width: 0; text-align: center; }
+table.edit td > input[name="label"] { min-width: 14em; }
+table.edit th { white-space: normal; }
+table.edit tr.new td { background: #fafbfc; }
 
 /* ---------- tables ---------- */
 .tbl { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
