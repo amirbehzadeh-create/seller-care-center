@@ -1,3 +1,5 @@
+-- Without this the client charset (latin1 in the container and in a default client) double-encodes Persian text.
+SET NAMES utf8mb4;
 -- Runs once when the local MySQL container is created (docker-entrypoint-initdb.d).
 -- LOCAL DEVELOPMENT ONLY. On the company server, create databases/users with your own passwords.
 

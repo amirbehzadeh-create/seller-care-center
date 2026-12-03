@@ -1,3 +1,5 @@
+-- Without this the client charset (latin1 in the container and in a default client) double-encodes Persian text.
+SET NAMES utf8mb4;
 -- Fake data for the demo source (dates are relative to today, so re-run this file to refresh: make demo-refresh).
 -- 60 sellers in four groups:
 --   1-15  : spend dropped ~70% in the last 30 days (DEMO-08); 11-15 also have a wallet-paused campaign (multi-reason)
