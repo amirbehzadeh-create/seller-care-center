@@ -1,0 +1,152 @@
+// Package scheduler triggers scheduled scenario runs and daily maintenance.
+// Runs are executed one after another (never in parallel) to protect the source databases.
+package scheduler
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"htcrm/internal/engine"
+	"htcrm/internal/jalali"
+	"htcrm/internal/sources"
+	"htcrm/internal/store"
+)
+
+// Scheduler checks once a minute what is due.
+type Scheduler struct {
+	E *engine.Engine
+}
+
+// Start runs the loop until ctx is cancelled.
+func (s *Scheduler) Start(ctx context.Context) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	s.tick(ctx)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.tick(ctx)
+		}
+	}
+}
+
+func (s *Scheduler) tick(ctx context.Context) {
+	release, err := s.E.St.Lock(ctx, "ht_scheduler", 0)
+	if err != nil {
+		return // another instance is ticking
+	}
+	defer release()
+	now := s.E.NowLocal()
+
+	// Daily maintenance (rollover, TTL, planning) once per day after 00:05.
+	if now.Hour() > 0 || now.Minute() >= 5 {
+		set, err := s.E.St.Settings(ctx)
+		if err == nil && set["last_maintenance_day"] != now.Format("2006-01-02") {
+			if err := s.E.Maintenance(ctx); err != nil {
+				s.E.Log.Error("maintenance", "err", err)
+			} else {
+				_ = s.E.St.SetSetting(ctx, "last_maintenance_day", now.Format("2006-01-02"))
+				s.E.Log.Info("maintenance done")
+			}
+		}
+	}
+
+	scs, err := s.E.St.Scenarios(ctx)
+	if err != nil {
+		s.E.Log.Error("scheduler scenarios", "err", err)
+		return
+	}
+	for _, sc := range scs {
+		if ctx.Err() != nil {
+			return
+		}
+		due, why := s.isDue(ctx, &sc, now)
+		if !due {
+			if why != "" {
+				s.E.Log.Debug("scenario not due", "scenario", sc.Code, "why", why)
+			}
+			continue
+		}
+		s.E.Log.Info("scheduled run", "scenario", sc.Code)
+		if _, err := s.E.RunScenario(ctx, sc.ID, "schedule", 0); err != nil {
+			s.E.Log.Warn("scheduled run failed", "scenario", sc.Code, "err", err)
+		}
+	}
+}
+
+// DueToday reports whether a scenario's schedule includes the calendar day of now.
+func DueToday(kind string, scheduleDay int, now time.Time) bool {
+	switch kind {
+	case "daily":
+		return true
+	case "monthly_jalali":
+		_, _, d := jalali.FromTime(now)
+		if d == scheduleDay {
+			return true
+		}
+		// Month shorter than scheduleDay (e.g. day 31 in a 30-day month): run on its last day.
+		_, m1, _ := jalali.FromTime(now)
+		_, m2, _ := jalali.FromTime(now.AddDate(0, 0, 1))
+		return m1 != m2 && d < scheduleDay
+	}
+	return false
+}
+
+// ParseHHMM parses "HH:MM".
+func ParseHHMM(s string) (int, int, error) {
+	parts := strings.Split(strings.TrimSpace(s), ":")
+	if len(parts) != 2 {
+		return 0, 0, fmt.Errorf("ساعت %q نامعتبر است (نمونه: 10:30)", s)
+	}
+	h, e1 := strconv.Atoi(parts[0])
+	m, e2 := strconv.Atoi(parts[1])
+	if e1 != nil || e2 != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+		return 0, 0, fmt.Errorf("ساعت %q نامعتبر است (نمونه: 10:30)", s)
+	}
+	return h, m, nil
+}
+
+const maxScheduledFailuresPerDay = 3
+
+func (s *Scheduler) isDue(ctx context.Context, sc *store.Scenario, now time.Time) (bool, string) {
+	if !sc.Active || sc.ScheduleKind == "manual" || !sc.SourceID.Valid {
+		return false, ""
+	}
+	if !DueToday(sc.ScheduleKind, sc.ScheduleDay, now) {
+		return false, ""
+	}
+	h, m, err := ParseHHMM(sc.ScheduleTime)
+	if err != nil {
+		return false, err.Error()
+	}
+	if now.Hour()*60+now.Minute() < h*60+m {
+		return false, ""
+	}
+	src, err := s.E.St.Source(ctx, sc.SourceID.Int64)
+	if err != nil || !src.Active {
+		return false, "source inactive"
+	}
+	if ok, _ := sources.InAllowedHours(src.AllowedHours, now.Hour()); !ok {
+		return false, "outside allowed hours"
+	}
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	okRuns, failed, lastFail, err := s.E.St.ScheduledRunsSince(ctx, sc.ID, midnight)
+	if err != nil {
+		return false, err.Error()
+	}
+	if okRuns > 0 {
+		return false, ""
+	}
+	if failed >= maxScheduledFailuresPerDay {
+		return false, "too many failures today"
+	}
+	if lastFail.Valid && time.Since(lastFail.Time) < 30*time.Minute {
+		return false, "waiting after failure"
+	}
+	return true, ""
+}

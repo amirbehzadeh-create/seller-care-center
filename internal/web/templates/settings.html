@@ -1,0 +1,13 @@
+{{define "content"}}
+<h1>تنظیمات</h1>
+<form method="post" action="/admin/settings" class="card stack">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+  {{range .D.Defs}}
+  <label>{{.Label}}
+    <input name="{{.Key}}" value="{{index $.D.Values .Key}}" inputmode="numeric" size="6">
+    {{if .Help}}<span class="muted">{{.Help}}</span>{{end}}
+  </label>
+  {{end}}
+  <button class="primary">ذخیره و چیدن دوبارهٔ برنامه</button>
+</form>
+{{end}}

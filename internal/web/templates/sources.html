@@ -1,0 +1,38 @@
+{{define "content"}}
+<h1>منابع داده</h1>
+<p class="muted">آدرس اتصال (DSN) هیچ‌وقت در دیتابیس یا صفحه ذخیره نمی‌شود؛ روی سرور در یک متغیر محیطی با پیشوند <code>HT_SRC_</code> تعریف می‌شود و اینجا فقط نامش را می‌نویسید. برای هر منبع یک کاربر <b>فقط‌خواندنی</b> بسازید.</p>
+<div class="tbl"><table>
+  <thead><tr><th>نام</th><th>نوع</th><th>متغیر محیطی</th><th>سقف زمان</th><th>سقف ردیف</th><th>فاصلهٔ اجرا</th><th>بازبینی/دقیقه</th><th>ساعت مجاز</th><th>وضعیت</th><th>آخرین کوئری</th><th></th></tr></thead>
+  <tbody>{{range .D.Sources}}
+  <tr><td>{{.Name}}</td><td>{{.Kind}}</td><td class="mono">{{.DSNEnv}}</td><td>{{fa .TimeoutSec}} ث</td><td>{{fa .MaxRows}}</td><td>{{fa .MinIntervalSec}} ث</td>
+    <td>{{fa .RecheckPerMinute}}</td><td>{{if .AllowedHours}}{{fa .AllowedHours}}{{else}}همیشه{{end}}</td>
+    <td>{{if .Active}}<span class="badge ok">فعال</span>{{else}}<span class="badge bad">متوقف</span>{{end}}</td>
+    <td>{{if .LastRunAt.Valid}}{{jdt .LastRunAt.Time}}{{else}}—{{end}}</td>
+    <td><a href="/admin/sources?edit={{.ID}}">ویرایش</a></td></tr>
+  {{else}}<tr><td colspan="11">منبعی تعریف نشده است.</td></tr>{{end}}</tbody>
+</table></div>
+
+{{$e := .D.Edit}}
+<section class="card">
+  <h2>{{if $e.ID}}ویرایش {{$e.Name}}{{else}}منبع جدید{{end}}</h2>
+  <form method="post" action="/admin/sources/save" class="grid">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$e.ID}}">
+    <label>نام <input name="name" value="{{$e.Name}}" required></label>
+    <label>نوع
+      <select name="kind">
+        <option value="mysql" {{if eq $e.Kind "mysql"}}selected{{end}}>MySQL (تراکنش فقط‌خواندنی + سقف زمان سمت سرور)</option>
+        <option value="mysql_compat" {{if eq $e.Kind "mysql_compat"}}selected{{end}}>سازگار با پروتکل MySQL (مثل ClickHouse روی پورت MySQL)</option>
+      </select>
+    </label>
+    <label>نام متغیر محیطی DSN <input name="dsn_env" value="{{$e.DSNEnv}}" required dir="ltr" placeholder="HT_SRC_DIGIKALA"></label>
+    <label>سقف زمان اجرای هر کوئری (ثانیه) <input name="timeout_sec" value="{{$e.TimeoutSec}}" inputmode="numeric"></label>
+    <label>سقف ردیف خروجی <input name="max_rows" value="{{$e.MaxRows}}" inputmode="numeric"></label>
+    <label>حداقل فاصله بین دو اجرای ساخت لیست (ثانیه) <input name="min_interval_sec" value="{{$e.MinIntervalSec}}" inputmode="numeric"></label>
+    <label>سقف کوئری بازبینی در دقیقه <input name="recheck_per_minute" value="{{$e.RecheckPerMinute}}" inputmode="numeric"></label>
+    <label>ساعت مجاز اجرای زمان‌بندی‌شده (مثلاً 6-10، خالی = همیشه) <input name="allowed_hours" value="{{$e.AllowedHours}}" dir="ltr"></label>
+    <label>یادداشت <input name="note" value="{{$e.Note}}"></label>
+    <label class="chk"><input type="checkbox" name="active" value="1" {{if $e.Active}}checked{{end}}> فعال (برداشتن تیک = توقف فوری همهٔ کوئری‌ها روی این منبع)</label>
+    <button class="primary">ذخیره</button>
+  </form>
+</section>
+{{end}}

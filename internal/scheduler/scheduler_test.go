@@ -1,0 +1,39 @@
+package scheduler
+
+import (
+	"testing"
+	"time"
+
+	"htcrm/internal/jalali"
+)
+
+func TestDueTodayMonthly(t *testing.T) {
+	d15 := jalali.ToTime(1405, 9, 15)
+	if !DueToday("monthly_jalali", 15, d15) {
+		t.Fatal("15 Azar should be due")
+	}
+	if DueToday("monthly_jalali", 15, d15.AddDate(0, 0, 1)) {
+		t.Fatal("16 Azar should not be due")
+	}
+	// Mehr (month 7) has 30 days: schedule day 31 runs on 30 Mehr.
+	if !DueToday("monthly_jalali", 31, jalali.ToTime(1405, 7, 30)) {
+		t.Fatal("last day fallback")
+	}
+	if DueToday("monthly_jalali", 31, jalali.ToTime(1405, 7, 29)) {
+		t.Fatal("29 Mehr should not be due")
+	}
+	if !DueToday("daily", 0, time.Now()) || DueToday("manual", 0, time.Now()) {
+		t.Fatal("daily/manual")
+	}
+}
+
+func TestParseHHMM(t *testing.T) {
+	if h, m, err := ParseHHMM("09:30"); err != nil || h != 9 || m != 30 {
+		t.Fatal("parse")
+	}
+	for _, bad := range []string{"9", "25:00", "aa:bb", "10:60"} {
+		if _, _, err := ParseHHMM(bad); err == nil {
+			t.Fatalf("expected error for %q", bad)
+		}
+	}
+}

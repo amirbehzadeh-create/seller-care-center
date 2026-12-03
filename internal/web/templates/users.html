@@ -1,0 +1,46 @@
+{{define "content"}}
+<h1>کاربران</h1>
+<p class="muted">کارشناس: لیست تماس، پرونده، بازبینی و ثبت نتیجه. سرپرست: به‌علاوهٔ برنامه و ظرفیت، داشبورد، خروجی و بستن پرونده. ادمین: به‌علاوهٔ سناریو، کوئری، منبع داده، تنظیمات و کاربران.</p>
+<div class="tbl"><table>
+  <thead><tr><th>نام کاربری</th><th>ویرایش</th><th>رمز جدید</th></tr></thead>
+  <tbody>
+  {{range .D.Users}}
+  <tr>
+    <td class="mono">{{.Username}}{{if not .Active}} <span class="badge bad">غیرفعال</span>{{end}}</td>
+    <td>
+      <form method="post" action="/admin/users/{{.ID}}/update" class="row tight">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <input name="display_name" value="{{.DisplayName}}" required>
+        <select name="role">
+          <option value="agent" {{if eq .Role "agent"}}selected{{end}}>کارشناس</option>
+          <option value="supervisor" {{if eq .Role "supervisor"}}selected{{end}}>سرپرست</option>
+          <option value="admin" {{if eq .Role "admin"}}selected{{end}}>ادمین</option>
+        </select>
+        <label class="chk"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}> فعال</label>
+        <button class="link">ذخیره</button>
+      </form>
+    </td>
+    <td>
+      <form method="post" action="/admin/users/{{.ID}}/password" class="row tight">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <input name="password" type="password" minlength="8" placeholder="حداقل ۸ کاراکتر" required dir="ltr">
+        <button class="link">تغییر</button>
+      </form>
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table></div>
+
+<section class="card">
+  <h2>کاربر جدید</h2>
+  <form method="post" action="/admin/users/create" class="row">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input name="username" placeholder="نام کاربری (لاتین)" required dir="ltr">
+    <input name="display_name" placeholder="نام نمایشی">
+    <select name="role"><option value="agent">کارشناس</option><option value="supervisor">سرپرست</option><option value="admin">ادمین</option></select>
+    <input name="password" type="password" minlength="8" placeholder="رمز (حداقل ۸)" required dir="ltr">
+    <button class="primary">ساخت</button>
+  </form>
+</section>
+{{end}}

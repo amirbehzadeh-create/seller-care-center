@@ -1,0 +1,114 @@
+{{define "content"}}
+{{$c := .D.Case}}{{$s := .D.Seller}}
+<div class="head-row">
+  <h1>پرونده #{{fa $c.ID}} — {{if $s.Name}}{{$s.Name}}{{else}}سلر {{$s.ID}}{{end}}</h1>
+  <a href="/sellers/{{$s.ID}}">سابقهٔ کامل سلر</a>
+</div>
+
+{{with .D.ClaimedBy}}<div class="flash warn">این پرونده الان دست «{{.}}» است. برای جلوگیری از تماس تکراری، قبل از تماس هماهنگ کنید.</div>{{end}}
+{{with .D.Cooldown}}<div class="flash warn">{{.}}</div>{{end}}
+
+<section class="card seller">
+  <div class="kv"><span>شناسهٔ سلر</span><b class="mono">{{$s.ID}}</b></div>
+  <div class="kv"><span>نام</span><b>{{if $s.Name}}{{$s.Name}}{{else}}—{{end}}</b></div>
+  <div class="kv"><span>شماره</span><b class="mono phone"><a href="{{telHref $s.Phone}}">{{if $s.Phone}}{{$s.Phone}}{{else}}ثبت نشده{{end}}</a></b></div>
+  <div class="kv"><span>سگمنت</span><b>{{if $s.Segment}}{{$s.Segment}}{{else}}—{{end}}</b></div>
+  <div class="kv"><span>وضعیت پرونده</span><b>{{if eq $c.Status "open"}}باز{{else}}{{outcomeName $c.Outcome}} — {{$c.CloseNote}}{{end}}</b></div>
+  {{with .D.Task}}<div class="kv"><span>تماس برنامه‌ریزی‌شده</span><b>{{if .PlannedDate.IsZero}}بدون روز (خارج از افق){{else}}{{wday .PlannedDate}} {{jdate .PlannedDate}}{{end}} · تلاش {{fa .AttemptNo}}{{if .Overdue}} · <span class="badge bad">عقب‌افتاده — زمان اصلی {{jdate .OverdueSince}}</span>{{end}}{{if .Pinned}} · <span class="badge pin">دستی</span>{{end}}</b></div>{{end}}
+</section>
+
+{{if eq $c.Status "open"}}
+<section class="card">
+  <div class="head-row">
+    <h2>دلیل‌های باز برای تماس</h2>
+    <form method="post" action="/cases/{{$c.ID}}/review" class="inline">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <button class="secondary" title="شرط هر دلیل همین الان دوباره از منبع داده بررسی می‌شود؛ دلیل‌های برطرف‌شده خودکار بسته می‌شوند">بازبینی وضعیت</button>
+    </form>
+  </div>
+  <p class="muted">قبل از تماس «بازبینی وضعیت» را بزنید. اگر مشکل سلر برطرف شده باشد، دلیل خودکار بسته می‌شود و اگر دلیلی نماند، پرونده بدون تماس بسته می‌شود.</p>
+  {{range .D.Reasons}}
+  <article class="reason">
+    <h3><span class="mono">{{.Signal.ScenarioCode}}</span> {{.Signal.ScenarioName}}</h3>
+    <p class="muted">اولین شناسایی {{jdt .Signal.FirstSeenAt}} · آخرین شناسایی {{jdt .Signal.LastSeenAt}}{{if .Signal.LastReviewAt.Valid}} · آخرین بازبینی {{jdt .Signal.LastReviewAt.Time}}{{end}}</p>
+    {{with .Signal.Note}}<p class="note">{{.}}</p>{{end}}
+    {{if .Script}}<div class="script"><b>متن تماس:</b><br>{{nl .Script}}</div>{{end}}
+    <details><summary>شواهد</summary>{{template "evidence" .Evidence}}</details>
+  </article>
+  {{else}}
+  <p>دلیل بازی نمانده است.</p>
+  {{end}}
+</section>
+
+{{if .D.Task}}
+<section class="card">
+  <h2>ثبت نتیجهٔ تماس</h2>
+  <form method="post" action="/cases/{{$c.ID}}/call" class="stack" id="callform">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <fieldset class="row">
+      <label class="radio"><input type="radio" name="result" value="success" required> تماس موفق (با سلر صحبت شد)</label>
+      <label class="radio"><input type="radio" name="result" value="failed"> تماس ناموفق</label>
+    </fieldset>
+
+    <div class="when-failed">
+      <label>علت ناموفق
+        <select name="fail_reason">
+          <option value="">انتخاب کنید</option>
+          {{range .D.FailReasons}}<option value="{{.Code}}">{{.Label}}{{if .CloseCase}} — پرونده بسته می‌شود{{else}} — تلاش مجدد پس از {{fa .RetryDays}} روز کاری{{end}}{{if not .CountsAttempt}} (جزو سقف تلاش نیست){{end}}</option>{{end}}
+        </select>
+      </label>
+      <label>تماس بعدی
+        <select name="step" id="step">
+          <option value="auto">خودکار طبق علت</option>
+          <option value="later_today">دوباره امروز (بعداً در همین روز)</option>
+          <option value="next_day">روز کاری بعد</option>
+          <option value="pick_date">روز مشخص</option>
+          <option value="close">پرونده بسته شود</option>
+        </select>
+      </label>
+      <label class="when-pick">روز تماس بعدی
+        <select name="pick_date">
+          {{range .D.Days}}<option value="{{dkey .Day}}" {{if le .Room 0}}disabled{{end}}>{{.Label}} — جای خالی دستی: {{fa .Room}}</option>{{end}}
+        </select>
+      </label>
+      <p class="muted">سقف تلاش ناموفق: {{fa .D.MaxAttempts}}. با رسیدن به سقف، پرونده «در دسترس نبود» بسته می‌شود.</p>
+    </div>
+
+    <fieldset>
+      <legend>برچسب نتیجه (برای تماس موفق حداقل یکی، چندتایی)</legend>
+      <div class="tags">{{range .D.Tags}}<label class="chk"><input type="checkbox" name="tags" value="{{.Code}}"> {{.Label}}</label>{{end}}</div>
+    </fieldset>
+    <p class="muted">«تماس موفق» یعنی کار این پرونده تمام است؛ فقط وقتی انتخاب کنید که خلاصهٔ حرف‌های سلر و حداقل یک برچسب نتیجه را ثبت می‌کنید. اگر صحبت نیمه‌کاره ماند، «ناموفق» با علت «درخواست تماس در زمان دیگر» بزنید.</p>
+    <label>خلاصهٔ صحبت با سلر (برای تماس موفق الزامی، حداقل ۱۵ حرف)
+      <textarea name="notes" rows="5" placeholder="سلر چه گفت؟ مشکلش چه بود؟ چه قراری گذاشتیم؟"></textarea>
+    </label>
+    <button class="primary">ثبت نتیجه</button>
+  </form>
+</section>
+
+<section class="card">
+  <h3>جابه‌جایی زمان تماس (بدون تماس)</h3>
+  <form method="post" action="/cases/{{$c.ID}}/reschedule" class="row">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <select name="day">{{range .D.Days}}<option value="{{dkey .Day}}" {{if le .Room 0}}disabled{{end}}>{{.Label}} — جای خالی: {{fa .Room}}</option>{{end}}</select>
+    <button class="secondary">انتقال به این روز</button>
+  </form>
+  {{if .D.Task.Pinned}}
+  <form method="post" action="/cases/{{$c.ID}}/reschedule" class="row">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="auto" value="1">
+    <button class="link">برگرداندن به برنامه‌ریزی خودکار</button>
+  </form>
+  {{end}}
+  {{if isSup .User}}
+  <form method="post" action="/cases/{{$c.ID}}/close" class="row">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input name="note" placeholder="دلیل بستن بدون تماس" required>
+    <button class="danger">بستن پرونده</button>
+  </form>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+
+{{template "history" .}}
+{{end}}

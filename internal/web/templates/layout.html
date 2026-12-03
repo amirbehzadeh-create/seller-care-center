@@ -1,0 +1,125 @@
+{{define "layout"}}<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} | هیومن تاچ</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+{{if .User}}
+<header class="top">
+  <a class="brand" href="/today">هیومن تاچ</a>
+  <nav>
+    <a href="/today" class="{{if eq .Nav "today"}}on{{end}}">لیست تماس</a>
+    <a href="/sellers" class="{{if eq .Nav "sellers"}}on{{end}}">سلرها</a>
+    {{if isSup .User}}
+    <a href="/plan" class="{{if eq .Nav "plan"}}on{{end}}">برنامه و ظرفیت</a>
+    <a href="/dashboard" class="{{if eq .Nav "dashboard"}}on{{end}}">داشبورد</a>
+    <a href="/admin/runs" class="{{if eq .Nav "runs"}}on{{end}}">اجراها</a>
+    {{end}}
+    {{if isAdmin .User}}
+    <a href="/admin/scenarios" class="{{if eq .Nav "admin"}}on{{end}}">ادمین</a>
+    {{end}}
+  </nav>
+  <div class="me">
+    <span>{{.User.DisplayName}} · {{roleName .User.Role}}</span>
+    <span class="muted">{{wday .Today}} {{jdate .Today}}</span>
+    <a href="/me/password">رمز</a>
+    <form method="post" action="/logout" class="inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="link">خروج</button></form>
+  </div>
+</header>
+{{if and (isAdmin .User) (eq .Nav "admin")}}
+<nav class="sub">
+  <a href="/admin/scenarios">سناریوها و اولویت</a>
+  <a href="/admin/sources">منابع داده</a>
+  <a href="/admin/lists">علت‌ها و برچسب‌ها</a>
+  <a href="/admin/settings">تنظیمات</a>
+  <a href="/admin/users">کاربران</a>
+</nav>
+{{end}}
+{{end}}
+<main>
+  {{if .Flash}}<div class="flash ok">{{.Flash}}</div>{{end}}
+  {{if .Err}}<div class="flash err">{{.Err}}</div>{{end}}
+  {{template "content" .}}
+</main>
+</body>
+</html>
+{{end}}
+
+{{define "evidence"}}
+{{if .Columns}}
+<div class="tbl"><table class="ev">
+  <thead><tr>{{range .Columns}}<th>{{.}}</th>{{end}}</tr></thead>
+  <tbody>{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>{{end}}</tbody>
+</table></div>
+{{if gt .TotalRows (len .Rows)}}<p class="muted">{{fa (len .Rows)}} ردیف از {{fa .TotalRows}} ردیف نمایش داده شد.</p>{{end}}
+{{else}}<p class="muted">شاهد جزئی ثبت نشده است.</p>{{end}}
+{{end}}
+
+{{define "history"}}
+<section class="card">
+  <h3>سابقهٔ تماس‌ها</h3>
+  {{if .D.Calls}}
+  <div class="tbl"><table>
+    <thead><tr><th>زمان</th><th>کارشناس</th><th>دلیل‌ها</th><th>نتیجه</th><th>برچسب</th><th>خلاصهٔ صحبت</th></tr></thead>
+    <tbody>
+    {{range .D.Calls}}
+    <tr>
+      <td class="nowrap">{{jdt .CalledAt}}</td>
+      <td>{{.AgentName}}</td>
+      <td class="mono">{{.Reasons}}</td>
+      <td>{{if eq .Result "success"}}<span class="badge ok">موفق</span>{{else}}<span class="badge bad">ناموفق</span> {{.FailLabel}}{{if not .NextDate.IsZero}}<br><span class="muted">تماس بعدی: {{jdate .NextDate}}</span>{{end}}{{end}}</td>
+      <td>{{$tl := $.D.TagLabels}}{{range $i, $t := splitTags .Tags}}{{if $i}}، {{end}}{{with index $tl $t}}{{.}}{{else}}{{$t}}{{end}}{{end}}</td>
+      <td>{{nl .Notes}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">تا حالا با این سلر تماسی ثبت نشده است.</p>{{end}}
+</section>
+
+<section class="card">
+  <h3>همهٔ دلیل‌های ثبت‌شده برای تماس</h3>
+  <p class="muted">هر بار که سلر شرط یک سناریو را داشته، اینجا ثبت شده است؛ حتی وقتی به‌خاطر دورهٔ عدم تماس، کال ساخته نشده.</p>
+  {{if .D.History}}
+  <div class="tbl"><table>
+    <thead><tr><th>سناریو</th><th>اولین شناسایی</th><th>آخرین شناسایی</th><th>وضعیت</th><th>توضیح</th><th>پرونده</th></tr></thead>
+    <tbody>
+    {{range .D.History}}
+    <tr>
+      <td><b class="mono">{{.ScenarioCode}}</b> {{.ScenarioName}}</td>
+      <td class="nowrap">{{jdt .FirstSeenAt}}</td>
+      <td class="nowrap">{{jdt .LastSeenAt}}</td>
+      <td><span class="badge s-{{.Status}}">{{sigStatus .Status}}</span>{{if .WasSuppressed}} <span class="muted">(مدتی در عدم تماس بود)</span>{{end}}</td>
+      <td>{{.Note}}</td>
+      <td>{{if .CaseID.Valid}}<a href="/cases/{{.CaseID.Int64}}?view=1">#{{fa .CaseID.Int64}}</a>{{end}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">دلیلی ثبت نشده است.</p>{{end}}
+</section>
+
+<section class="card">
+  <h3>پرونده‌ها</h3>
+  {{if .D.Cases}}
+  <div class="tbl"><table>
+    <thead><tr><th>پرونده</th><th>ساخته‌شده</th><th>وضعیت</th><th>بسته‌شده</th><th>توضیح</th></tr></thead>
+    <tbody>
+    {{range .D.Cases}}
+    <tr>
+      <td><a href="/cases/{{.ID}}?view=1">#{{fa .ID}}</a></td>
+      <td class="nowrap">{{jdt .CreatedAt}}</td>
+      <td>{{if eq .Status "open"}}<span class="badge s-open">باز</span>{{else}}{{outcomeName .Outcome}}{{end}}</td>
+      <td class="nowrap">{{if .ClosedAt.Valid}}{{jdt .ClosedAt.Time}}{{end}}</td>
+      <td>{{.CloseNote}}</td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+  {{end}}
+</section>
+{{end}}

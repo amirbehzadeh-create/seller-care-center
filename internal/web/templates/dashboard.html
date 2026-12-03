@@ -1,0 +1,87 @@
+{{define "content"}}
+<div class="head-row">
+  <h1>داشبورد</h1>
+  <form method="get" action="/dashboard" class="row">
+    <label>از <input name="from" value="{{jdate .D.From}}" size="11"></label>
+    <label>تا <input name="to" value="{{jdate .D.To}}" size="11"></label>
+    <button class="secondary">نمایش</button>
+  </form>
+</div>
+
+<h2>امروز</h2>
+<div class="cards">
+  <div class="stat"><span>در لیست امروز</span><b>{{fa .D.Stats.PlannedToday}}</b></div>
+  <div class="stat"><span>تماس امروز</span><b>{{fa .D.Stats.CallsToday}}</b></div>
+  <div class="stat"><span>موفق امروز</span><b>{{fa .D.Stats.SuccessToday}}</b></div>
+  <div class="stat"><span>ناموفق امروز</span><b>{{fa .D.Stats.FailedToday}}</b></div>
+  <div class="stat"><span>عقب‌افتاده</span><b>{{fa .D.Stats.Overdue}}</b></div>
+  <div class="stat"><span>بدون روز</span><b>{{fa .D.Stats.Backlog}}</b></div>
+  <div class="stat"><span>پرونده باز</span><b>{{fa .D.Stats.OpenCases}}</b></div>
+  <div class="stat"><span>در عدم تماس</span><b>{{fa .D.Stats.Suppressed}}</b></div>
+</div>
+
+<section class="card">
+  <h2>فانل سناریوها ({{jdate .D.From}} تا {{jdate .D.To}})</h2>
+  <p class="muted">دلیل‌ها بر اساس روز اولین شناسایی شمرده شده‌اند؛ تماس‌ها بر اساس دلیل اصلی پرونده.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>سناریو</th><th>دلیل ثبت‌شده</th><th>مدتی در عدم تماس</th><th>باز</th><th>در عدم تماس</th><th>برطرف پیش از تماس</th><th>منقضی</th><th>بسته با پرونده</th><th>تماس</th><th>موفق</th><th>نرخ موفقیت</th></tr></thead>
+    <tbody>{{range .D.Funnels}}
+    <tr><td><b class="mono">{{.Code}}</b> {{.Name}}</td><td>{{fa .Signals}}</td><td>{{fa .WasSuppressed}}</td><td>{{fa .Open}}</td><td>{{fa .Suppressed}}</td>
+      <td>{{fa .Resolved}}</td><td>{{fa .Expired}}</td><td>{{fa .Closed}}</td><td>{{fa .Calls}}</td><td>{{fa .Success}}</td><td>{{pct .Success .Calls}}</td></tr>
+    {{end}}</tbody>
+  </table></div>
+</section>
+
+<div class="two">
+  <section class="card">
+    <h2>تماس روزانه</h2>
+    {{range .D.Daily}}
+    <div class="dayline"><span>{{jdate .Day}}</span>
+      <meter min="0" max="{{$.D.MaxDay}}" value="{{add .Success .Failed}}"></meter>
+      <span>{{fa .Success}} / {{fa .Failed}}</span></div>
+    {{else}}<p class="muted">تماسی در این بازه نیست.</p>{{end}}
+    <p class="muted">عدد: موفق / ناموفق</p>
+  </section>
+  <section class="card">
+    <h2>علت تماس ناموفق</h2>
+    {{template "lc" .D.Fails}}
+    <h2>نتیجهٔ پرونده‌های بسته‌شده</h2>
+    {{template "lc" .D.Outcomes}}
+    <h2>برچسب نتیجهٔ تماس</h2>
+    {{template "lc" .D.Tags}}
+  </section>
+</div>
+
+<section class="card">
+  <h2>کارشناس‌ها</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>کارشناس</th><th>تماس</th><th>موفق</th><th>نرخ</th></tr></thead>
+    <tbody>{{range .D.Agents}}<tr><td>{{.Name}}</td><td>{{fa .Calls}}</td><td>{{fa .Success}}</td><td>{{pct .Success .Calls}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>خروجی (CSV، قابل باز شدن در اکسل)</h2>
+  <div class="row">
+    <a class="btn" href="/export/calls?from={{dkey .D.From}}&to={{dkey .D.To}}">تماس‌ها و خلاصهٔ صحبت</a>
+    <a class="btn" href="/export/signals?from={{dkey .D.From}}&to={{dkey .D.To}}">دلیل‌ها (سیگنال‌ها)</a>
+    <a class="btn" href="/export/cases?from={{dkey .D.From}}&to={{dkey .D.To}}">پرونده‌ها</a>
+  </div>
+</section>
+
+<section class="card">
+  <h2>سلرهایی که الان به‌خاطر دورهٔ عدم تماس کال نمی‌گیرند</h2>
+  {{if .D.Suppressed}}
+  <div class="tbl"><table>
+    <thead><tr><th>سلر</th><th>سناریو</th><th>آخرین شناسایی</th><th>علت</th></tr></thead>
+    <tbody>{{range .D.Suppressed}}
+    <tr><td><a href="/sellers/{{.SellerID}}" class="mono">{{.SellerID}}</a></td><td class="mono">{{.ScenarioCode}}</td><td>{{jdt .LastSeenAt}}</td><td>{{.Note}}</td></tr>
+    {{end}}</tbody>
+  </table></div>
+  {{else}}<p class="muted">موردی نیست.</p>{{end}}
+</section>
+{{end}}
+
+{{define "lc"}}
+{{if .}}<div class="tbl"><table><tbody>{{range .}}<tr><td>{{.Label}}</td><td>{{fa .Count}}</td></tr>{{end}}</tbody></table></div>{{else}}<p class="muted">—</p>{{end}}
+{{end}}

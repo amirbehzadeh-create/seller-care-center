@@ -1,0 +1,21 @@
+# systemd unit for running the binary directly on a Linux server (alternative to Docker).
+#   sudo cp bin/htcrm-linux-amd64 /opt/htcrm/htcrm
+#   sudo cp .env.example /etc/htcrm.env   # then edit, chmod 600
+#   sudo cp deploy/htcrm.service /etc/systemd/system/ && sudo systemctl enable --now htcrm
+[Unit]
+Description=Human Touch call-planning CRM
+After=network-online.target
+
+[Service]
+User=htcrm
+EnvironmentFile=/etc/htcrm.env
+ExecStart=/opt/htcrm/htcrm serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

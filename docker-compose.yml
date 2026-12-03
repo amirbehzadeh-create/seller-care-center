@@ -1,0 +1,60 @@
+# Local development stack: MySQL 8.4 + the app (+ demo source data).
+#   make up        -> build and start
+#   make admin     -> create the first admin user
+#   make demo      -> register the demo source and sample scenarios
+# Passwords here are for LOCAL use only.
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root_local
+      MYSQL_DATABASE: human_touch
+      MYSQL_USER: ht
+      MYSQL_PASSWORD: ht_local
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-time-zone=+00:00"]
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./deploy/mysql-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot_local"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    environment:
+      HT_DB_DSN: "ht:ht_local@tcp(mysql:3306)/human_touch"
+      HT_SRC_DEMO: "ht_demo_ro:demo_ro_local@tcp(mysql:3306)/ht_demo_source"
+      HT_HTTP_ADDR: ":8080"
+      HT_TZ: "Asia/Tehran"
+      HT_COOKIE_SECURE: "false"
+      HT_SCHEDULER: "true"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Runs unit + integration tests inside Docker (no Go needed on the host): make test-integration
+  tester:
+    image: golang:1.24-alpine
+    profiles: ["test"]
+    working_dir: /src
+    volumes:
+      - .:/src
+      - go-cache:/root/go
+    environment:
+      HT_TEST_DSN: "ht:ht_local@tcp(mysql:3306)/ht_test"
+      CGO_ENABLED: "0"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: ["sh", "-c", "go mod tidy && go vet ./... && go test ./... -count=1"]
+
+volumes:
+  mysql-data:
+  go-cache:

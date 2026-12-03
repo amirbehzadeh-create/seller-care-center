@@ -1,0 +1,98 @@
+{{define "content"}}
+<div class="head-row">
+  <h1>برنامهٔ تماس و ظرفیت</h1>
+  <form method="post" action="/plan/replan" class="inline">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <button class="secondary">چیدن دوبارهٔ برنامه</button>
+  </form>
+</div>
+<p class="muted">تماس‌ها شنبه تا چهارشنبه (یا هر روزی که ظرفیت دارد) چیده می‌شوند و هیچ روزی بیشتر از ظرفیتش تماس نمی‌گیرد. ظرفیت یعنی تعداد سلر در روز؛ چند تماس با یک سلر در یک روز (مثلاً صبح ناموفق، عصر موفق) یک واحد ظرفیت است. ترتیب: اولویت سناریو؛ در هر اولویت اول عقب‌افتاده‌ها (با نمایش زمان اصلی تماس)، بعد قدیمی‌ترین پرونده. با هر تغییر ظرفیت، روزهای آینده دوباره چیده می‌شوند.</p>
+
+<div class="cards">
+  <div class="stat"><span>پرونده باز</span><b>{{fa .D.Stats.OpenCases}}</b></div>
+  <div class="stat"><span>عقب‌افتاده</span><b>{{fa .D.Stats.Overdue}}</b></div>
+  <div class="stat"><span>بدون روز (بیرون از افق {{fa .D.Horizon}} روز کاری)</span><b>{{fa .D.Stats.Backlog}}</b></div>
+  <div class="stat"><span>در عدم تماس (cooldown)</span><b>{{fa .D.Stats.Suppressed}}</b></div>
+</div>
+
+<section class="card">
+  <h2>روزهای آینده</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>روز</th><th>ظرفیت</th><th>چیده‌شده</th><th>دستی</th><th>سلرهای تمام‌شده امروز</th><th>پرشدگی</th><th>تغییر ظرفیت همین روز</th></tr></thead>
+    <tbody>
+    {{range .D.Days}}
+    <tr>
+      <td><a href="/today?day={{dkey .Day}}">{{wday .Day}} {{jdate .Day}}</a>{{if .Override}} <span class="badge pin" title="{{.Note}}">ظرفیت اختصاصی</span>{{end}}</td>
+      <td>{{fa .Capacity}}</td>
+      <td>{{fa .Planned}}</td>
+      <td>{{fa .Pinned}}</td>
+      <td>{{fa .Done}}</td>
+      <td><meter min="0" max="{{.Capacity}}" value="{{add .Planned .Done}}"></meter></td>
+      <td>
+        <form method="post" action="/plan/override" class="row tight">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="day" value="{{dkey .Day}}">
+          <input name="capacity" value="{{.Capacity}}" size="4" inputmode="numeric">
+          <input name="note" placeholder="یادداشت" value="{{.Note}}" size="10">
+          <button class="link">ذخیره</button>
+        </form>
+      </td>
+    </tr>
+    {{end}}
+    </tbody>
+  </table></div>
+</section>
+
+<div class="two">
+<section class="card">
+  <h2>الگوی هفتگی</h2>
+  <form method="post" action="/plan/template" class="stack">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <div class="tbl"><table>
+      <thead><tr><th>روز</th><th>کاری</th><th>ظرفیت پیش‌فرض</th></tr></thead>
+      <tbody>
+      {{range $i, $d := .D.Template}}
+      <tr>
+        <td>{{index $.D.WeekdayNames $i}}</td>
+        <td><input type="checkbox" name="work_{{$i}}" value="1" {{if $d.Working}}checked{{end}}></td>
+        <td><input name="cap_{{$i}}" value="{{$d.Capacity}}" size="5" inputmode="numeric"></td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table></div>
+    <button class="primary">ذخیرهٔ الگو و چیدن دوباره</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>ظرفیت اختصاصی و تعطیلات</h2>
+  <form method="post" action="/plan/override" class="row">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input name="day" placeholder="۱۴۰۵/۰۹/۲۰" required size="11">
+    <input name="capacity" placeholder="ظرفیت (۰ = تعطیل)" required size="12" inputmode="numeric">
+    <input name="note" placeholder="یادداشت" size="12">
+    <button class="primary">ذخیره</button>
+  </form>
+  {{if .D.Overrides}}
+  <div class="tbl"><table>
+    <thead><tr><th>روز</th><th>ظرفیت</th><th>یادداشت</th><th></th></tr></thead>
+    <tbody>{{range .D.Overrides}}
+    <tr><td>{{wday .Day}} {{jdate .Day}}</td><td>{{if eq .Capacity 0}}تعطیل{{else}}{{fa .Capacity}}{{end}}</td><td>{{.Note}}</td>
+      <td><form method="post" action="/plan/override/delete" class="inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="day" value="{{dkey .Day}}"><button class="link">حذف</button></form></td></tr>
+    {{end}}</tbody>
+  </table></div>
+  {{else}}<p class="muted">موردی ثبت نشده است.</p>{{end}}
+</section>
+</div>
+
+<section class="card">
+  <h2>بدون روز (ظرفیت افق برنامه‌ریزی کافی نیست)</h2>
+  {{if .D.Backlog}}
+  <div class="tbl"><table>
+    <thead><tr><th>سلر</th><th>دلیل‌ها</th><th>اولویت</th><th>ساخت پرونده</th><th></th></tr></thead>
+    <tbody>{{range .D.Backlog}}
+    <tr><td>{{.SellerName}} <span class="muted mono">{{.SellerID}}</span></td><td class="mono">{{.Reasons}}</td><td>{{fa .Priority}}</td><td>{{jdt .CaseCreated}}</td><td><a href="/cases/{{.CaseID}}?view=1">پرونده</a></td></tr>
+    {{end}}</tbody>
+  </table></div>
+  {{else}}<p class="muted">همهٔ تماس‌ها در افق برنامه‌ریزی جا شده‌اند.</p>{{end}}
+</section>
+{{end}}

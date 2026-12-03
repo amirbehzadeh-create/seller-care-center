@@ -1,0 +1,11 @@
+{{define "content"}}
+{{$s := .D.Seller}}
+<h1>{{if $s.Name}}{{$s.Name}}{{else}}سلر {{$s.ID}}{{end}}</h1>
+{{with .D.Cooldown}}<div class="flash warn">{{.}}</div>{{end}}
+<section class="card seller">
+  <div class="kv"><span>شناسه</span><b class="mono">{{$s.ID}}</b></div>
+  <div class="kv"><span>شماره</span><b class="mono phone"><a href="{{telHref $s.Phone}}">{{$s.Phone}}</a></b></div>
+  <div class="kv"><span>سگمنت</span><b>{{$s.Segment}}</b></div>
+</section>
+{{template "history" .}}
+{{end}}

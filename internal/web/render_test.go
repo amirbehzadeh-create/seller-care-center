@@ -1,0 +1,111 @@
+package web
+
+import (
+	"bytes"
+	"database/sql"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"htcrm/internal/engine"
+	"htcrm/internal/store"
+)
+
+// Renders every page with representative data so template field errors fail in tests, not in production.
+func TestRenderAllPages(t *testing.T) {
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	e := &engine.Engine{TZ: tz, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s, err := New(e, e.Log, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	day := time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+	u := &store.User{ID: 1, Username: "admin", DisplayName: "ادمین", Role: store.RoleAdmin, Active: true}
+	seller := &store.Seller{ID: 1001, Name: "فروشگاه", Phone: "09120000000", Segment: "HS"}
+	sig := store.Signal{ID: 1, SellerID: 1001, ScenarioID: 1, ScenarioCode: "CALL-03", ScenarioName: "توقف", Priority: 3,
+		FirstSeenAt: now, LastSeenAt: now, Evidence: `{"columns":["a"],"rows":[["1"]],"total_rows":3}`, Status: "open",
+		CaseID: sql.NullInt64{Int64: 5, Valid: true}, LastReviewAt: sql.NullTime{Time: now, Valid: true}}
+	calls := []store.Call{{ID: 1, Result: "failed", FailLabel: "پاسخ نداد", Tags: "charged,x", Notes: "a\nb", CalledAt: now, NextDate: day},
+		{ID: 2, Result: "success", Notes: "ok", CalledAt: now}}
+	cases := []store.Case{{ID: 5, Status: "open", CreatedAt: now}, {ID: 4, Status: "closed", Outcome: "success", ClosedAt: sql.NullTime{Time: now, Valid: true}}}
+	hist := map[string]any{"Seller": seller, "History": []store.Signal{sig}, "Calls": calls, "Cases": cases,
+		"TagLabels": map[string]string{"charged": "شارژ"}, "Cooldown": "تماس موفق ..."}
+	merge := func(extra map[string]any) map[string]any {
+		m := map[string]any{}
+		for k, v := range hist {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	task := &store.Task{ID: 9, CaseID: 5, AttemptNo: 2, PlannedDate: day, Pinned: true, Overdue: true}
+	run := store.Run{ID: 3, ScenarioCode: "CALL-03", Status: "failed", Error: sql.NullString{String: "x", Valid: true}, StartedAt: now, TriggerKind: "manual"}
+	sc := &store.Scenario{ID: 1, Code: "CALL-03", Name: "n", ScheduleKind: "daily", ScheduleTime: "10:00", ScheduleDay: 15,
+		SourceID: sql.NullInt64{Int64: 1, Valid: true}, CandidateSQL: "SELECT :a", RecheckSQL: "SELECT :seller_id", Version: 2}
+	src := store.DataSource{ID: 1, Name: "demo", Kind: "mysql", DSNEnv: "HT_SRC_DEMO", Active: true, LastRunAt: sql.NullTime{Time: now, Valid: true}}
+
+	pages := map[string]map[string]any{
+		"login":    {},
+		"password": {},
+		"today": {"Day": day, "IsToday": true, "Capacity": 20, "Done": 3, "Prev": day, "Next": day,
+			"Items": []store.QueueItem{{TaskID: 1, CaseID: 5, SellerID: 1001, SellerName: "x", Phone: "0912", Reasons: "CALL-03", Overdue: true, OverdueSince: day, Pinned: true, ClaimedBy: "y"}}},
+		"case": merge(map[string]any{"Case": &store.Case{ID: 5, SellerID: 1001, Status: "open"}, "ClaimedBy": "علی",
+			"Reasons": []openReason{{Signal: sig, Evidence: engine.ParseEvidence(sig.Evidence), Script: "سلام\nخوبید"}},
+			"Task":    task, "FailReasons": []store.FailReason{{Code: "no_answer", Label: "پاسخ نداد", RetryDays: 1, CountsAttempt: true}},
+			"Tags": []store.OutcomeTag{{Code: "charged", Label: "شارژ"}}, "Days": []dayOption{{Day: day, Label: "شنبه", Room: 0}, {Day: day, Label: "یک", Room: 3}},
+			"MaxAttempts": 3}),
+		"seller":  merge(nil),
+		"sellers": {"Q": "x", "List": []store.Seller{*seller}},
+		"plan": {"Days": []planDay{{Day: day, Capacity: 20, Planned: 5, Pinned: 1, Done: 2, Override: true, Note: "n"}},
+			"Template": [7]store.CapacityDay{{Working: true, Capacity: 20}}, "WeekdayNames": []string{"ش", "ی", "د", "س", "چ", "پ", "ج"},
+			"Overrides": []store.CapacityOverride{{Day: day, Capacity: 0, Note: "تعطیل"}},
+			"Backlog":   []store.QueueItem{{CaseID: 1, SellerID: 2, Reasons: "A"}}, "Stats": store.TodayStats{OpenCases: 3}, "Horizon": 10},
+		"dashboard": {"From": day, "To": day, "Stats": store.TodayStats{}, "Funnels": []store.ScenarioFunnel{{Code: "A", Calls: 3, Success: 1}},
+			"Fails": []store.LabelCount{{Label: "a", Count: 1}}, "Outcomes": []store.LabelCount{}, "Agents": []store.AgentStat{{Name: "a", Calls: 2, Success: 1}},
+			"Daily": []store.DayStat{{Day: day, Success: 2, Failed: 1}}, "MaxDay": 3, "Tags": []store.LabelCount{}, "Suppressed": []store.Signal{sig}},
+		"scenarios": {"Scenarios": []store.Scenario{*sc}, "LastRun": map[int64]store.Run{1: run}, "SourceNames": map[int64]string{1: "demo"}},
+		"scenario": {"S": sc, "Sources": []store.DataSource{src}, "CandidateParams": []string{"a"}, "RecheckParams": []string{"seller_id"},
+			"TestKind": "test", "TestCols": []string{"seller_id"}, "TestRows": [][]string{{"1"}}, "TestTotal": 1, "TestMs": int64(5), "TestTruncated": true,
+			"Runs": []store.Run{run}, "Revisions": []store.Revision{{Version: 1, Snapshot: "{}", ChangedAt: now}}},
+		"runs":     {"Runs": []store.Run{run}},
+		"sources":  {"Sources": []store.DataSource{src}, "Edit": &src},
+		"lists":    {"FailReasons": []store.FailReason{{Code: "a", Label: "b"}}, "Tags": []store.OutcomeTag{{Code: "c", Label: "d"}}},
+		"settings": {"Defs": settingDefs, "Values": map[string]string{"max_attempts": "3"}},
+		"users":    {"Users": []store.User{*u}},
+	}
+	if len(pages) != len(s.pages) {
+		t.Fatalf("test covers %d pages, server has %d", len(pages), len(s.pages))
+	}
+	for name, d := range pages {
+		v := &View{Title: name, Nav: "admin", User: u, CSRF: "tok", Today: day, D: d, Flash: "ok", Err: "err"}
+		var buf bytes.Buffer
+		if err := s.pages[name].ExecuteTemplate(&buf, "layout", v); err != nil {
+			t.Errorf("page %s: %v", name, err)
+			continue
+		}
+		if !strings.Contains(buf.String(), "</html>") {
+			t.Errorf("page %s rendered incompletely", name)
+		}
+	}
+}
+
+func TestParseDay(t *testing.T) {
+	d, err := parseDay("۱۴۰۵/۰۹/۱۵")
+	if err != nil || d.Format("2006-01-02") != "2026-12-06" {
+		t.Fatalf("got %v %v", d, err)
+	}
+	d, err = parseDay("2026-12-06")
+	if err != nil || d.Format("2006-01-02") != "2026-12-06" {
+		t.Fatalf("got %v %v", d, err)
+	}
+	for _, bad := range []string{"", "1405/13/01", "1405/07/31", "2026-02-30", "abc"} {
+		if _, err := parseDay(bad); err == nil {
+			t.Errorf("expected error for %q", bad)
+		}
+	}
+}

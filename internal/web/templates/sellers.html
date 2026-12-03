@@ -1,0 +1,17 @@
+{{define "content"}}
+<h1>جست‌وجوی سلر</h1>
+<form method="get" action="/sellers" class="row">
+  <input name="q" value="{{.D.Q}}" placeholder="شناسه، نام یا شماره" autofocus>
+  <button class="primary">جست‌وجو</button>
+</form>
+{{if .D.Q}}
+{{if .D.List}}
+<div class="tbl"><table>
+  <thead><tr><th>شناسه</th><th>نام</th><th>شماره</th><th>سگمنت</th><th>آخرین به‌روزرسانی</th></tr></thead>
+  <tbody>{{range .D.List}}
+  <tr><td class="mono"><a href="/sellers/{{.ID}}">{{.ID}}</a></td><td>{{.Name}}</td><td class="mono">{{.Phone}}</td><td>{{.Segment}}</td><td>{{jdt .UpdatedAt}}</td></tr>
+  {{end}}</tbody>
+</table></div>
+{{else}}<p class="muted">سلری پیدا نشد.</p>{{end}}
+{{end}}
+{{end}}

@@ -1,0 +1,63 @@
+{{define "content"}}
+<h1>علت‌های تماس ناموفق</h1>
+<p class="muted">برای هر علت مشخص کنید پرونده بسته شود یا چند روز کاری بعد خودکار دوباره تماس گرفته شود، و آیا جزو سقف تلاش حساب شود.</p>
+<div class="tbl"><table>
+  <thead><tr><th>کد</th><th>عنوان</th><th>بستن پرونده</th><th>تلاش مجدد پس از (روز کاری)</th><th>جزو سقف تلاش</th><th>فعال</th><th>ترتیب</th><th></th></tr></thead>
+  <tbody>
+  {{range .D.FailReasons}}
+  <tr><td colspan="8">
+    <form method="post" action="/admin/failreasons/save" class="row tight">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="code" value="{{.Code}}">
+      <span class="mono w8">{{.Code}}</span>
+      <input name="label" value="{{.Label}}" required>
+      <label class="chk"><input type="checkbox" name="close_case" value="1" {{if .CloseCase}}checked{{end}}> بستن</label>
+      <input name="retry_days" value="{{.RetryDays}}" size="3" inputmode="numeric">
+      <label class="chk"><input type="checkbox" name="counts_attempt" value="1" {{if .CountsAttempt}}checked{{end}}> سقف</label>
+      <label class="chk"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}> فعال</label>
+      <input name="sort" value="{{.Sort}}" size="3" inputmode="numeric">
+      <button class="link">ذخیره</button>
+    </form>
+  </td></tr>
+  {{end}}
+  <tr><td colspan="8">
+    <form method="post" action="/admin/failreasons/save" class="row tight">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <input name="code" placeholder="code" required dir="ltr" size="10">
+      <input name="label" placeholder="عنوان علت جدید" required>
+      <label class="chk"><input type="checkbox" name="close_case" value="1"> بستن</label>
+      <input name="retry_days" value="1" size="3">
+      <label class="chk"><input type="checkbox" name="counts_attempt" value="1" checked> سقف</label>
+      <label class="chk"><input type="checkbox" name="active" value="1" checked> فعال</label>
+      <input name="sort" value="100" size="3">
+      <button class="primary">افزودن</button>
+    </form>
+  </td></tr>
+  </tbody>
+</table></div>
+
+<h1>برچسب‌های نتیجهٔ تماس</h1>
+<div class="tbl"><table><tbody>
+  {{range .D.Tags}}
+  <tr><td>
+    <form method="post" action="/admin/tags/save" class="row tight">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="code" value="{{.Code}}">
+      <span class="mono w8">{{.Code}}</span>
+      <input name="label" value="{{.Label}}" required>
+      <label class="chk"><input type="checkbox" name="active" value="1" {{if .Active}}checked{{end}}> فعال</label>
+      <input name="sort" value="{{.Sort}}" size="3">
+      <button class="link">ذخیره</button>
+    </form>
+  </td></tr>
+  {{end}}
+  <tr><td>
+    <form method="post" action="/admin/tags/save" class="row tight">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <input name="code" placeholder="code" required dir="ltr" size="10">
+      <input name="label" placeholder="عنوان برچسب جدید" required>
+      <label class="chk"><input type="checkbox" name="active" value="1" checked> فعال</label>
+      <input name="sort" value="100" size="3">
+      <button class="primary">افزودن</button>
+    </form>
+  </td></tr>
+</tbody></table></div>
+{{end}}

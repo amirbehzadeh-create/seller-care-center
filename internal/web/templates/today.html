@@ -1,0 +1,38 @@
+{{define "content"}}
+<div class="head-row">
+  <h1>لیست تماس {{wday .D.Day}} {{jdate .D.Day}} {{if .D.IsToday}}<span class="badge s-open">امروز</span>{{end}}</h1>
+  <div class="pager">
+    <a href="/today?day={{dkey .D.Prev}}">› روز کاری قبل</a>
+    <a href="/today">امروز</a>
+    <a href="/today?day={{dkey .D.Next}}">روز کاری بعد ‹</a>
+  </div>
+</div>
+<p class="muted">ظرفیت روز (تعداد سلر): {{fa .D.Capacity}} · سلرهای تمام‌شدهٔ امروز: {{fa .D.Handled}} · تلاش تماس امروز: {{fa .D.Done}} · باقی‌مانده در لیست: {{fa (len .D.Items)}}
+  {{if not .D.IsToday}} · این لیست پیش‌بینی است و با تغییر ظرفیت یا ورود سلرهای جدید دوباره چیده می‌شود.{{end}}</p>
+
+{{if .D.Items}}
+<div class="tbl"><table class="queue">
+  <thead><tr><th>#</th><th>سلر</th><th>شماره</th><th>سگمنت</th><th>دلیل‌های تماس</th><th>تلاش</th><th>وضعیت</th><th></th></tr></thead>
+  <tbody>
+  {{range $i, $it := .D.Items}}
+  <tr class="{{if $it.Overdue}}overdue{{end}}">
+    <td>{{fa (inc $i)}}</td>
+    <td><b>{{if $it.SellerName}}{{$it.SellerName}}{{else}}—{{end}}</b><br><span class="muted mono">{{$it.SellerID}}</span></td>
+    <td class="mono"><a href="{{telHref $it.Phone}}">{{$it.Phone}}</a></td>
+    <td>{{$it.Segment}}</td>
+    <td><span class="mono">{{$it.Reasons}}</span><br><span class="muted">{{$it.ReasonNames}}</span></td>
+    <td>{{fa $it.AttemptNo}}</td>
+    <td>
+      {{if $it.Overdue}}<span class="badge bad">عقب‌افتاده — زمان اصلی: {{jdate $it.OverdueSince}} ({{fa $it.OverdueCount}} بار جابه‌جا شد)</span>{{end}}
+      {{if $it.Pinned}}<span class="badge pin">زمان‌بندی دستی</span>{{end}}
+      {{if $it.ClaimedBy}}<span class="badge warn">در حال تماس: {{$it.ClaimedBy}}</span>{{end}}
+    </td>
+    <td><a class="btn" href="/cases/{{$it.CaseID}}">باز کردن</a></td>
+  </tr>
+  {{end}}
+  </tbody>
+</table></div>
+{{else}}
+<div class="card"><p>برای این روز تماسی در لیست نیست.</p></div>
+{{end}}
+{{end}}
