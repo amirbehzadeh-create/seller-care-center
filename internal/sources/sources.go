@@ -33,6 +33,10 @@ const (
 	PurposeRun     = "run"     // list building (min interval applies)
 	PurposeTest    = "test"    // admin dry run (short min interval)
 	PurposeRecheck = "recheck" // single-seller review (rate limited)
+	// PurposeContacts reads seller profiles for the sellers a run found, in batches right after it.
+	// No min interval between batches (they are one logical read) and it does not reset the
+	// source's run timer; the one-query-at-a-time rule, timeout and row cap still apply.
+	PurposeContacts = "contacts"
 )
 
 // Result of a query.
@@ -227,7 +231,7 @@ func (e *Executor) Query(ctx context.Context, src *store.DataSource, query strin
 	}
 	defer func() { <-p.sem }()
 
-	if purpose != PurposeRecheck {
+	if purpose != PurposeRecheck && purpose != PurposeContacts {
 		_ = e.store.TouchSource(ctx, src.ID)
 	}
 

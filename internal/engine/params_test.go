@@ -53,6 +53,9 @@ func TestDocQueriesValidate(t *testing.T) {
 		if strings.Contains(filepath.Base(f), "recheck") {
 			e.AddRecheckParams(p, 1, time.Now(), time.Now())
 		}
+		if filepath.Base(f) == "contacts.sql" {
+			p["seller_ids"] = []int64{1, 2}
+		}
 		if _, _, err := sqlguard.Bind(string(body), p); err != nil {
 			t.Errorf("%s: %v", f, err)
 		}

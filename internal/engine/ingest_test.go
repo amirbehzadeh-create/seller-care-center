@@ -18,7 +18,7 @@ func TestGroupBySeller(t *testing.T) {
 			{"30.0", "c9", "Gamma", "", "1"},
 		},
 	}
-	got, st, err := GroupBySeller(res)
+	got, st, err := GroupBySeller(res, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,13 +38,13 @@ func TestGroupBySeller(t *testing.T) {
 }
 
 func TestGroupBySellerMissingColumn(t *testing.T) {
-	if _, _, err := GroupBySeller(&sources.Result{Columns: []string{"id"}}); err == nil {
+	if _, _, err := GroupBySeller(&sources.Result{Columns: []string{"id"}}, true); err == nil {
 		t.Fatal("expected error")
 	}
-	if _, _, err := GroupBySeller(&sources.Result{Columns: []string{"seller_id"}, Rows: [][]string{{"1"}}}); err == nil {
+	if _, _, err := GroupBySeller(&sources.Result{Columns: []string{"seller_id"}, Rows: [][]string{{"1"}}}, true); err == nil {
 		t.Fatal("expected error when phone column is missing")
 	}
-	if _, _, err := GroupBySeller(&sources.Result{Columns: []string{"seller_id", "phone"}, Rows: [][]string{{"x", ""}}}); err == nil {
+	if _, _, err := GroupBySeller(&sources.Result{Columns: []string{"seller_id", "phone"}, Rows: [][]string{{"x", ""}}}, true); err == nil {
 		t.Fatal("expected error when no valid ids")
 	}
 }
@@ -54,7 +54,7 @@ func TestEvidenceCap(t *testing.T) {
 	for i := 0; i < MaxEvidenceRows+5; i++ {
 		res.Rows = append(res.Rows, []string{"1", "0912", "x"})
 	}
-	got, _, _ := GroupBySeller(res)
+	got, _, _ := GroupBySeller(res, true)
 	ev := ParseEvidence(got[0].Evidence)
 	if len(ev.Rows) != MaxEvidenceRows || ev.TotalRows != MaxEvidenceRows+5 {
 		t.Fatalf("cap wrong: rows=%d total=%d", len(ev.Rows), ev.TotalRows)

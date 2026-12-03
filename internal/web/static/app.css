@@ -182,3 +182,9 @@ details summary { cursor: pointer; color: var(--accent-text); font-weight: 500; 
   .me { margin-inline-start: 0; }
   .top { position: static; }
 }
+
+/* ---------- seller phone list ---------- */
+.phones { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.phones li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.phones .num { font-size: 17px; font-weight: 600; letter-spacing: .3px; }
+.phones li.off .num { color: var(--muted); font-weight: 400; }

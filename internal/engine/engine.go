@@ -252,11 +252,37 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 	if res.Truncated {
 		return fail("truncated", fmt.Errorf("خروجی بیش از سقف %d ردیف منبع بود؛ برای جلوگیری از لیست ناقص، هیچ داده‌ای وارد نشد", src.MaxRows))
 	}
-	batches, gst, err := GroupBySeller(res)
+	cc, err := e.Contacts(ctx)
+	if err != nil {
+		return fail("failed", err)
+	}
+	batches, gst, err := GroupBySeller(res, cc == nil)
 	if err != nil {
 		return fail("failed", err)
 	}
 	run.SellersCount = len(batches)
+
+	// Contact enrichment: look up only sellers whose profile is missing or stale, before anything is
+	// imported. If the lookup fails, nothing is imported (no call may exist without its numbers).
+	var profiles map[int64]store.SellerProfile
+	var fetched int
+	if cc != nil && len(batches) > 0 {
+		ids := make([]int64, len(batches))
+		for i, b := range batches {
+			ids[i] = b.SellerID
+		}
+		need, err := e.St.SellersNeedingProfile(ctx, ids, cc.RefreshDays)
+		if err != nil {
+			return fail("failed", err)
+		}
+		if len(need) > 0 {
+			profiles, _, err = e.FetchProfiles(ctx, cc, need, sources.PurposeContacts)
+			if err != nil {
+				return fail("failed", fmt.Errorf("%w؛ هیچ داده‌ای وارد نشد", err))
+			}
+			fetched = len(need)
+		}
+	}
 
 	cd := policy.Cooldown{
 		SuccessDays:     e.St.SettingInt(ctx, "success_cooldown_days", 14),
@@ -268,6 +294,11 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 		for _, b := range batches {
 			if err := store.UpsertSeller(ctx, tx, store.Seller{ID: b.SellerID, Name: b.Name, Phone: b.Phone, Segment: b.Segment}); err != nil {
 				return err
+			}
+			if p, ok := profiles[b.SellerID]; ok {
+				if err := store.SaveProfile(ctx, tx, p); err != nil {
+					return err
+				}
 			}
 			// Lock order everywhere: case first, then signals.
 			openCase, err := store.OpenCaseForUpdate(ctx, tx, b.SellerID)
@@ -350,7 +381,27 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 	if gst.Skipped > 0 {
 		notes = append(notes, fmt.Sprintf("%d ردیف بدون seller_id معتبر کنار گذاشته شد", gst.Skipped))
 	}
-	if gst.NoPhone > 0 {
+	if cc != nil {
+		if fetched > 0 {
+			nf := 0
+			for _, p := range profiles {
+				if !p.Found {
+					nf++
+				}
+			}
+			notes = append(notes, fmt.Sprintf("اطلاعات تماس %d سلر از %s گرفته شد", fetched, cc.Source.Name))
+			if nf > 0 {
+				notes = append(notes, fmt.Sprintf("%d سلر در دیتابیس سلرها پیدا نشد", nf))
+			}
+		}
+		ids := make([]int64, len(batches))
+		for i, b := range batches {
+			ids[i] = b.SellerID
+		}
+		if n, err := e.St.CountWithoutPhone(ctx, ids); err == nil && n > 0 {
+			notes = append(notes, fmt.Sprintf("%d سلر هیچ شمارهٔ تماسی ندارد", n))
+		}
+	} else if gst.NoPhone > 0 {
 		notes = append(notes, fmt.Sprintf("%d سلر بدون شمارهٔ تماس وارد شد", gst.NoPhone))
 	}
 	if len(notes) > 0 {
@@ -398,7 +449,11 @@ func (e *Engine) DryRun(ctx context.Context, sc *store.Scenario, recheck bool, s
 		return nil, err
 	}
 	if !recheck {
-		if err := CheckColumns(res.Columns); err != nil {
+		cc, err := e.Contacts(ctx)
+		if err != nil {
+			return res, err
+		}
+		if err := CheckColumns(res.Columns, cc == nil); err != nil {
 			return res, fmt.Errorf("کوئری اجرا شد ولی %w", err)
 		}
 	}
@@ -617,6 +672,14 @@ func (e *Engine) RecordCall(ctx context.Context, in CallInput) error {
 		return err
 	}
 	e.St.Audit(ctx, nil, in.AgentID, "call.record", "case", fmt.Sprint(in.CaseID), in.Result+" "+in.FailReason)
+	// A wrong number means our stored numbers may be out of date: fetch the profile again next time.
+	if in.Result == "failed" && in.FailReason == "wrong_number" {
+		if c, err := e.St.Case(ctx, in.CaseID); err == nil {
+			if err := e.St.MarkProfileStale(ctx, c.SellerID); err != nil {
+				e.Log.Error("mark profile stale", "err", err)
+			}
+		}
+	}
 	if _, err := e.Replan(ctx); err != nil {
 		e.Log.Error("replan after call", "err", err)
 	}

@@ -92,6 +92,7 @@ var nameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*`)
 
 // Bind replaces :name placeholders (outside strings and comments) with ? and returns args in order.
 // "::" is left untouched. Every placeholder must have a value in params.
+// A []int64 value expands to "?, ?, ..." for use inside IN (...); it must not be empty.
 func Bind(sql string, params map[string]any) (string, []any, error) {
 	var b strings.Builder
 	var args []any
@@ -154,10 +155,22 @@ func Bind(sql string, params map[string]any) (string, []any, error) {
 					missing = append(missing, name)
 					seenMissing[name] = true
 				}
+				b.WriteByte('?')
+			} else if list, isList := v.([]int64); isList {
+				if len(list) == 0 {
+					return "", nil, fmt.Errorf("فهرست پارامتر %s خالی است", name)
+				}
+				for k, x := range list {
+					if k > 0 {
+						b.WriteString(", ")
+					}
+					b.WriteByte('?')
+					args = append(args, x)
+				}
 			} else {
 				args = append(args, v)
+				b.WriteByte('?')
 			}
-			b.WriteByte('?')
 			i += len(name)
 		default:
 			b.WriteByte(c)

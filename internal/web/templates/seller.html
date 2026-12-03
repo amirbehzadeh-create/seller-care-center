@@ -4,8 +4,10 @@
 {{with .D.Cooldown}}<div class="flash warn">{{.}}</div>{{end}}
 <section class="card seller">
   <div class="kv"><span>شناسه</span><b class="mono">{{$s.ID}}</b></div>
-  <div class="kv"><span>شماره</span><b class="mono phone"><a href="{{telHref $s.Phone}}">{{$s.Phone}}</a></b></div>
-  <div class="kv"><span>سگمنت</span><b>{{$s.Segment}}</b></div>
+  {{with $s.OwnerName}}<div class="kv"><span>صاحب حساب</span><b>{{.}}</b></div>{{end}}
+  <div class="kv"><span>شمارهٔ اصلی</span><b class="mono phone"><a href="{{telHref $s.Phone}}">{{if $s.Phone}}{{$s.Phone}}{{else}}ثبت نشده{{end}}</a></b></div>
+  <div class="kv"><span>سگمنت</span><b>{{if $s.Segment}}{{$s.Segment}}{{else}}—{{end}}</b></div>
 </section>
+{{template "allPhones" .}}
 {{template "history" .}}
 {{end}}

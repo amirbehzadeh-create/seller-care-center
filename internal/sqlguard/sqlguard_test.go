@@ -65,3 +65,16 @@ func TestNames(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestBindList(t *testing.T) {
+	q, args, err := Bind("SELECT 1 FROM t WHERE id IN (:ids) AND d = :d", map[string]any{"ids": []int64{7, 8, 9}, "d": "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q != "SELECT 1 FROM t WHERE id IN (?, ?, ?) AND d = ?" || len(args) != 4 || args[0] != int64(7) || args[3] != "x" {
+		t.Fatalf("got %q %v", q, args)
+	}
+	if _, _, err := Bind("SELECT :ids", map[string]any{"ids": []int64{}}); err == nil {
+		t.Fatal("empty list must be refused")
+	}
+}

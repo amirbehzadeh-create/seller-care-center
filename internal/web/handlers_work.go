@@ -222,7 +222,17 @@ func (s *Server) loadSellerHistory(r *http.Request, v *View, sellerID int64) err
 	for _, t := range tags {
 		tagLabels[t.Code] = t.Label
 	}
+	phones, err := s.St.SellerPhones(ctx, sellerID)
+	if err != nil {
+		return err
+	}
+	cc, err := s.E.Contacts(ctx)
+	if err != nil {
+		return err
+	}
 	v.D["Seller"] = sl
+	v.D["Phones"] = phones
+	v.D["ContactsOn"] = cc != nil
 	v.D["History"] = sigs
 	v.D["Calls"] = calls
 	v.D["Cases"] = cases

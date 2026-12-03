@@ -20,6 +20,7 @@ demo:          ## register the demo source and three sample scenarios
 
 demo-refresh:  ## regenerate fake demo data relative to today
 	docker compose exec -T mysql mysql -uroot -proot_local < deploy/mysql-init/02_demo_data.sql
+	docker compose exec -T mysql mysql -uroot -proot_local < deploy/mysql-init/03_demo_contacts.sql
 
 test-integration: ## unit + MySQL integration tests inside Docker
 	docker compose --profile test run --rm tester

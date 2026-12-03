@@ -11,11 +11,13 @@
 <section class="card seller">
   <div class="kv"><span>شناسهٔ سلر</span><b class="mono">{{$s.ID}}</b></div>
   <div class="kv"><span>نام</span><b>{{if $s.Name}}{{$s.Name}}{{else}}—{{end}}</b></div>
-  <div class="kv"><span>شماره</span><b class="mono phone"><a href="{{telHref $s.Phone}}">{{if $s.Phone}}{{$s.Phone}}{{else}}ثبت نشده{{end}}</a></b></div>
+  {{with $s.OwnerName}}<div class="kv"><span>صاحب حساب</span><b>{{.}}</b></div>{{end}}
+  <div class="kv"><span>شمارهٔ اصلی</span><b class="mono phone"><a href="{{telHref $s.Phone}}">{{if $s.Phone}}{{$s.Phone}}{{else}}ثبت نشده{{end}}</a></b></div>
   <div class="kv"><span>سگمنت</span><b>{{if $s.Segment}}{{$s.Segment}}{{else}}—{{end}}</b></div>
   <div class="kv"><span>وضعیت پرونده</span><b>{{if eq $c.Status "open"}}باز{{else}}{{outcomeName $c.Outcome}} — {{$c.CloseNote}}{{end}}</b></div>
   {{with .D.Task}}<div class="kv"><span>تماس برنامه‌ریزی‌شده</span><b>{{if .PlannedDate.IsZero}}بدون روز (خارج از افق){{else}}{{wday .PlannedDate}} {{jdate .PlannedDate}}{{end}} · تلاش {{fa .AttemptNo}}{{if .Overdue}} · <span class="badge bad">عقب‌افتاده — زمان اصلی {{jdate .OverdueSince}}</span>{{end}}{{if .Pinned}} · <span class="badge pin">دستی</span>{{end}}</b></div>{{end}}
 </section>
+{{template "allPhones" .}}
 
 {{if eq $c.Status "open"}}
 <section class="card">

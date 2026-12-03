@@ -33,7 +33,12 @@ func TestRenderAllPages(t *testing.T) {
 	calls := []store.Call{{ID: 1, Result: "failed", FailLabel: "پاسخ نداد", Tags: "charged,x", Notes: "a\nb", CalledAt: now, NextDate: day},
 		{ID: 2, Result: "success", Notes: "ok", CalledAt: now}}
 	cases := []store.Case{{ID: 5, Status: "open", CreatedAt: now}, {ID: 4, Status: "closed", Outcome: "success", ClosedAt: sql.NullTime{Time: now, Valid: true}}}
-	hist := map[string]any{"Seller": seller, "History": []store.Signal{sig}, "Calls": calls, "Cases": cases,
+	seller.OwnerName, seller.ProfileStatus, seller.ProfileFetchedAt = "علی رضایی", "ok", sql.NullTime{Time: now, Valid: true}
+	phones := []store.SellerPhone{{Kind: store.PhoneRegister, Number: "09120000000", Active: true, Role: "account"},
+		{Kind: store.PhoneMobile, Number: "09350000000", ContactName: "سارا — مدیر", Role: "sale_manager", IsDefault: true, Active: true},
+		{Kind: store.PhoneLandline, Number: "02100000000", Role: "other", Restricted: true, Active: true},
+		{Kind: store.PhoneOldRegister, Number: "09120000009", Active: true, Role: "account"}}
+	hist := map[string]any{"Seller": seller, "Phones": phones, "ContactsOn": true, "History": []store.Signal{sig}, "Calls": calls, "Cases": cases,
 		"TagLabels": map[string]string{"charged": "شارژ"}, "Cooldown": "تماس موفق ..."}
 	merge := func(extra map[string]any) map[string]any {
 		m := map[string]any{}
@@ -81,6 +86,9 @@ func TestRenderAllPages(t *testing.T) {
 		"lists":    {"FailReasons": []store.FailReason{{Code: "a", Label: "b"}}, "Tags": []store.OutcomeTag{{Code: "c", Label: "d"}}},
 		"settings": {"Defs": settingDefs, "Values": map[string]string{"max_attempts": "3"}},
 		"users":    {"Users": []store.User{*u}},
+		"contacts": {"F": contactForm{SourceID: 1, SQL: "SELECT 1", RefreshDays: 30, TestIDs: "1"}, "Sources": []store.DataSource{src}, "Active": true,
+			"Default": "x", "Batch": 200, "TestRows": 3, "TestMs": int64(4),
+			"TestProfiles": []store.SellerProfile{{SellerID: 1, Found: true, Name: "n", OwnerName: "o", Phones: phones}, {SellerID: 2}}},
 	}
 	if len(pages) != len(s.pages) {
 		t.Fatalf("test covers %d pages, server has %d", len(pages), len(s.pages))

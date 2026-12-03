@@ -111,6 +111,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /cases/{id}/close", sup(s.caseClose))
 	mux.Handle("GET /sellers", agent(s.sellersPage))
 	mux.Handle("GET /sellers/{id}", agent(s.sellerPage))
+	mux.Handle("POST /sellers/{id}/refresh", agent(s.sellerRefresh))
 
 	mux.Handle("GET /plan", sup(s.planPage))
 	mux.Handle("POST /plan/template", sup(s.planTemplate))
@@ -129,6 +130,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /admin/runs", sup(s.runsPage))
 	mux.Handle("GET /admin/sources", admin(s.sourcesPage))
 	mux.Handle("POST /admin/sources/save", admin(s.sourceSave))
+	mux.Handle("GET /admin/contacts", admin(s.contactsPage))
+	mux.Handle("POST /admin/contacts", admin(s.contactsSave))
 	mux.Handle("GET /admin/lists", admin(s.listsPage))
 	mux.Handle("POST /admin/failreasons/save", admin(s.failReasonSave))
 	mux.Handle("POST /admin/tags/save", admin(s.tagSave))
@@ -449,6 +452,27 @@ func (s *Server) funcs() template.FuncMap {
 		},
 		"nl": func(s string) template.HTML {
 			return template.HTML(strings.ReplaceAll(template.HTMLEscapeString(s), "\n", "<br>"))
+		},
+		"phoneKind": func(k string) string {
+			switch k {
+			case store.PhoneRegister:
+				return "شمارهٔ ثبت‌نام حساب"
+			case store.PhoneOldRegister:
+				return "شمارهٔ قبلی ثبت‌نام"
+			case store.PhoneMobile:
+				return "موبایل"
+			case store.PhoneLandline:
+				return "تلفن ثابت"
+			case store.PhoneInternal:
+				return "داخلی"
+			}
+			return k
+		},
+		"contactRole": func(r string) string {
+			if l, ok := contactRoles[r]; ok {
+				return l
+			}
+			return r
 		},
 		"telHref": func(p string) template.URL {
 			var b strings.Builder

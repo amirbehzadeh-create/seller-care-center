@@ -14,9 +14,13 @@ import (
 type Seller struct {
 	ID        int64
 	Name      string
-	Phone     string
+	OwnerName string
+	Phone     string // primary number
 	Segment   string
 	UpdatedAt time.Time
+	// Contact enrichment: "" (never fetched), "ok" or "not_found".
+	ProfileStatus    string
+	ProfileFetchedAt sql.NullTime
 }
 
 // UpsertSeller stores seller info; empty values never overwrite known ones.
@@ -34,8 +38,9 @@ func UpsertSeller(ctx context.Context, q querier, sl Seller) error {
 
 func (s *Store) Seller(ctx context.Context, id int64) (*Seller, error) {
 	sl := &Seller{}
-	err := s.DB.QueryRowContext(ctx, `SELECT seller_id, name, phone, segment, updated_at FROM sellers WHERE seller_id=?`, id).
-		Scan(&sl.ID, &sl.Name, &sl.Phone, &sl.Segment, &sl.UpdatedAt)
+	err := s.DB.QueryRowContext(ctx, `SELECT seller_id, name, owner_name, phone, segment, updated_at, profile_status, profile_fetched_at
+		FROM sellers WHERE seller_id=?`, id).
+		Scan(&sl.ID, &sl.Name, &sl.OwnerName, &sl.Phone, &sl.Segment, &sl.UpdatedAt, &sl.ProfileStatus, &sl.ProfileFetchedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -53,23 +58,26 @@ type SellerRow struct {
 	CaseID      sql.NullInt64 // latest case, if any
 	CaseStatus  string        // open | closed | "" (never had a case)
 	CaseOutcome string
+	Phones      int // distinct stored numbers (contact enrichment)
 }
 
-// ListSellers returns sellers newest first, optionally filtered by term (seller id prefix, name or phone),
-// and the total number of matches for paging.
+// ListSellers returns sellers newest first, optionally filtered by term (seller id prefix, business or owner
+// name, or any of the seller's numbers), and the total number of matches for paging.
 func (s *Store) ListSellers(ctx context.Context, term string, limit, offset int) ([]SellerRow, int, error) {
 	term = strings.TrimSpace(term)
 	where, args := "", []any{}
 	if term != "" {
-		where = `WHERE CAST(s.seller_id AS CHAR) LIKE ? OR s.name LIKE ? OR s.phone LIKE ?`
+		where = `WHERE CAST(s.seller_id AS CHAR) LIKE ? OR s.name LIKE ? OR s.owner_name LIKE ? OR s.phone LIKE ?
+			OR EXISTS (SELECT 1 FROM seller_phones p WHERE p.seller_id = s.seller_id AND p.number LIKE ?)`
 		like := "%" + escapeLike(term) + "%"
-		args = append(args, escapeLike(term)+"%", like, like)
+		args = append(args, escapeLike(term)+"%", like, like, like, like)
 	}
 	var total int
 	if err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM sellers s `+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT s.seller_id, s.name, s.phone, s.segment, s.created_at, s.updated_at,
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.seller_id, s.name, s.owner_name, s.phone, s.segment, s.created_at, s.updated_at,
+		  (SELECT COUNT(DISTINCT p.number) FROM seller_phones p WHERE p.seller_id = s.seller_id),
 		  (SELECT COUNT(*) FROM signals g WHERE g.seller_id = s.seller_id),
 		  (SELECT COUNT(*) FROM calls c WHERE c.seller_id = s.seller_id),
 		  (SELECT MAX(c.called_at) FROM calls c WHERE c.seller_id = s.seller_id),
@@ -84,7 +92,7 @@ func (s *Store) ListSellers(ctx context.Context, term string, limit, offset int)
 	var out []SellerRow
 	for rows.Next() {
 		var r SellerRow
-		if err := rows.Scan(&r.ID, &r.Name, &r.Phone, &r.Segment, &r.CreatedAt, &r.UpdatedAt,
+		if err := rows.Scan(&r.ID, &r.Name, &r.OwnerName, &r.Phone, &r.Segment, &r.CreatedAt, &r.UpdatedAt, &r.Phones,
 			&r.Signals, &r.Calls, &r.LastCall, &r.CaseID, &r.CaseStatus, &r.CaseOutcome); err != nil {
 			return nil, 0, err
 		}

@@ -38,6 +38,7 @@
   <a href="/admin/runs" class="{{if eq .Nav "admin/runs"}}on{{end}}">اجراها</a>
   {{if isAdmin .User}}
   <a href="/admin/sources" class="{{if eq .Nav "admin/sources"}}on{{end}}">منابع داده</a>
+  <a href="/admin/contacts" class="{{if eq .Nav "admin/contacts"}}on{{end}}">اطلاعات سلر</a>
   <a href="/admin/lists" class="{{if eq .Nav "admin/lists"}}on{{end}}">علت‌ها و برچسب‌ها</a>
   <a href="/admin/settings" class="{{if eq .Nav "admin/settings"}}on{{end}}">تنظیمات</a>
   <a href="/admin/users" class="{{if eq .Nav "admin/users"}}on{{end}}">کاربران</a>
@@ -52,6 +53,38 @@
 </main>
 </body>
 </html>
+{{end}}
+
+{{/* Every stored number of a seller ([]store.SellerPhone), best first; non-callable ones are greyed out. */}}
+{{define "phones"}}
+{{if .}}<ul class="phones">{{range .}}
+  <li class="{{if not .Callable}}off{{end}}">
+    <a class="mono num" href="{{telHref .Number}}">{{.Number}}</a>
+    <span class="muted">{{phoneKind .Kind}}{{with .ContactName}} · {{.}}{{end}}{{if and .Role (ne .Role "account")}} · {{contactRole .Role}}{{end}}</span>
+    {{if .IsDefault}}<span class="badge ok">مخاطب پیش‌فرض</span>{{end}}{{if not .Active}}<span class="badge">غیرفعال</span>{{end}}{{if .Restricted}}<span class="badge warn">شمارهٔ محدود</span>{{end}}
+  </li>{{end}}
+</ul>
+{{else}}<span class="muted">شماره‌ای ثبت نشده است.</span>{{end}}
+{{end}}
+
+{{/* Card with every number of the seller on the case and seller pages (the page's View). */}}
+{{define "allPhones"}}
+{{$s := .D.Seller}}
+<section class="card">
+  <div class="head-row">
+    <h2>همهٔ شماره‌های تماس</h2>
+    {{if .D.ContactsOn}}
+    <form method="post" action="/sellers/{{$s.ID}}/refresh" class="inline">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      {{with .D.Case}}<input type="hidden" name="case" value="{{.ID}}">{{end}}
+      <button class="secondary" title="اطلاعات این سلر همین الان از دیتابیس سلرها دوباره خوانده می‌شود">به‌روزرسانی از دیتابیس سلرها</button>
+    </form>
+    {{end}}
+  </div>
+  {{template "phones" .D.Phones}}
+  <p class="muted">{{if $s.ProfileFetchedAt.Valid}}آخرین دریافت از دیتابیس سلرها: {{jdt $s.ProfileFetchedAt.Time}}{{if eq $s.ProfileStatus "not_found"}} — <b>سلر در دیتابیس سلرها پیدا نشد</b>{{end}}.{{else}}اطلاعات این سلر هنوز از دیتابیس سلرها گرفته نشده است{{if not .D.ContactsOn}} (گرفتن اطلاعات تماس در ادمین خاموش است){{end}}.{{end}}
+    شماره‌های خاکستری غیرفعال، محدود یا قدیمی‌اند.</p>
+</section>
 {{end}}
 
 {{define "evidence"}}

@@ -59,21 +59,23 @@ type GroupStats struct {
 }
 
 // CheckColumns verifies the required columns of a candidate query result.
-func CheckColumns(cols []string) error {
+// phone is required only when no contact lookup is configured (requirePhone); with one, the panel
+// fills every number from the seller database before any call is created.
+func CheckColumns(cols []string, requirePhone bool) error {
 	if findCol(cols, colSeller) < 0 {
 		return errors.New("خروجی کوئری ستون seller_id ندارد")
 	}
-	if findCol(cols, colPhone) < 0 {
+	if requirePhone && findCol(cols, colPhone) < 0 {
 		return errors.New("خروجی کوئری ستون phone ندارد؛ کوئری باید شمارهٔ تماس سلر را برگرداند")
 	}
 	return nil
 }
 
 // GroupBySeller turns query rows into one batch per seller (sorted by seller id).
-// seller_id and phone columns are required. Rows with an empty or non-numeric seller_id are skipped.
-func GroupBySeller(res *sources.Result) ([]SellerBatch, GroupStats, error) {
+// seller_id is required, phone too unless requirePhone is false. Rows with an empty or non-numeric seller_id are skipped.
+func GroupBySeller(res *sources.Result, requirePhone bool) ([]SellerBatch, GroupStats, error) {
 	var st GroupStats
-	if err := CheckColumns(res.Columns); err != nil {
+	if err := CheckColumns(res.Columns, requirePhone); err != nil {
 		return nil, st, err
 	}
 	si := findCol(res.Columns, colSeller)

@@ -44,7 +44,7 @@
 
   <section class="card">
     <h2>کوئری ساخت لیست</h2>
-    <p class="muted">فقط یک دستور SELECT یا WITH. ستون <code>seller_id</code> الزامی است. ستون‌های <code>seller_name</code>، <code>phone</code> و <code>segment</code> (اگر باشند) روی پروفایل سلر می‌نشینند و بقیهٔ ستون‌ها به‌عنوان شاهد کنار دلیل نمایش داده می‌شوند.
+    <p class="muted">فقط یک دستور SELECT یا WITH. ستون <code>seller_id</code> الزامی است. ستون‌های <code>seller_name</code>، <code>phone</code> و <code>segment</code> (اگر باشند) روی پروفایل سلر می‌نشینند و بقیهٔ ستون‌ها به‌عنوان شاهد کنار دلیل نمایش داده می‌شوند. ستون <code>phone</code> فقط وقتی الزامی است که «اطلاعات سلر» در ادمین خاموش باشد؛ وقتی روشن است، همهٔ شماره‌ها از دیتابیس سلرها گرفته می‌شود.
       پارامترهای آماده: <code>:as_of</code> (زمان تهران)، <code>:as_of_utc</code>، <code>:list_day</code> و <code>:today</code> (روز تهران). پارامترهای دیگر را در JSON پایین تعریف کنید.</p>
     <textarea name="candidate_sql" rows="14" dir="ltr" class="code" required>{{$s.CandidateSQL}}</textarea>
     {{with .D.CandidateParams}}<p class="muted">پارامترهای این کوئری: {{range .}}<code>:{{.}}</code> {{end}}</p>{{end}}

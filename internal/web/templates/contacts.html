@@ -1,0 +1,62 @@
+{{define "content"}}
+{{$f := .D.F}}
+<h1>اطلاعات سلر (شماره‌ها و نام)</h1>
+<p class="muted">کوئری سناریو فقط <code>seller_id</code> و شواهد را برمی‌گرداند. بلافاصله بعد از آن، برای سلرهایی که اطلاعاتشان در Seller Care Center نیست یا از «دورهٔ تازه‌سازی» قدیمی‌تر است، این کوئری روی دیتابیس سلرها اجرا می‌شود (هر بار تا {{fa .D.Batch}} سلر). سلرهایی که اطلاعات تازه دارند دوباره پرسیده نمی‌شوند. همهٔ شماره‌ها ذخیره و به کارشناس نشان داده می‌شوند.
+  اگر این کوئری خطا بدهد، اجرای سناریو کامل رد می‌شود و چیزی وارد نمی‌شود. بعد از ثبت «شماره اشتباه» برای یک سلر، اطلاعاتش در اجرای بعدی دوباره گرفته می‌شود.</p>
+{{if .D.Active}}<div class="flash ok">فعال است: اطلاعات تماس از منبع انتخاب‌شده گرفته می‌شود.</div>
+{{else}}<div class="flash warn">خاموش است: تا منبع و کوئری ذخیره نشوند، کوئری هر سناریو باید خودش ستون <code>phone</code> داشته باشد.</div>{{end}}
+
+<form method="post" action="/admin/contacts" class="stack">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+  <section class="card stack">
+    <div class="grid">
+      <label>منبع داده (دیتابیس سلرها)
+        <select name="source_id">
+          <option value="0">— خاموش —</option>
+          {{range .D.Sources}}<option value="{{.ID}}" {{if eq .ID $f.SourceID}}selected{{end}}>{{.Name}} ({{.Kind}}){{if not .Active}} — غیرفعال{{end}}</option>{{end}}
+        </select>
+      </label>
+      <label>دورهٔ تازه‌سازی (روز)
+        <input name="refresh_days" value="{{$f.RefreshDays}}" inputmode="numeric" size="4">
+        <span class="muted">اطلاعات قدیمی‌تر از این، در اجرای بعدی دوباره گرفته می‌شود. ۰ یعنی هر بار.</span>
+      </label>
+    </div>
+    <label>کوئری
+      <textarea name="sql" rows="22" dir="ltr" class="code">{{$f.SQL}}</textarea>
+    </label>
+    <p class="muted">پارامتر <code>:seller_ids</code> فهرست شناسه‌هاست و باید داخل <code>IN (...)</code> بیاید. فقط <code>seller_id</code> الزامی است؛ ستون‌های دیگر از روی نامشان شناخته می‌شوند:
+      <code>business_name</code>، <code>first_name</code>، <code>last_name</code>، <code>register_phone</code>، <code>old_register_phone</code>، و برای هر مخاطب
+      <code>contact_id</code>، <code>contact_role</code>، <code>contact_title</code>، <code>contact_first_name</code>، <code>contact_last_name</code>، <code>mobile_phone</code>، <code>phone</code>، <code>internal_phone</code>، <code>contact_active</code>، <code>is_restricted_number</code>، <code>is_default_contact</code>.
+      هر مخاطب یک ردیف؛ سلری که مخاطب ندارد هم یک ردیف با ستون‌های مخاطب خالی.</p>
+    <div class="row">
+      <button class="primary" name="action" value="save">ذخیره</button>
+      <button class="link" name="action" value="default">گذاشتن کوئری پیشنهادی در کادر</button>
+    </div>
+  </section>
+
+  <section class="card stack">
+    <h2>تست بدون ذخیره</h2>
+    <div class="row">
+      <label>شناسهٔ سلرها (تا ۲۰ تا، با فاصله یا ویرگول)
+        <input name="test_ids" value="{{$f.TestIDs}}" dir="ltr" size="40" placeholder="1001, 1002">
+      </label>
+      <button class="secondary" name="action" value="test">اجرای تست</button>
+    </div>
+    {{with .D.TestProfiles}}
+    <p class="muted">{{fa $.D.TestRows}} ردیف در {{fa $.D.TestMs}} میلی‌ثانیه.</p>
+    <div class="tbl"><table>
+      <thead><tr><th>شناسه</th><th>پیدا شد</th><th>نام فروشگاه</th><th>نام صاحب حساب</th><th>شماره‌ها</th></tr></thead>
+      <tbody>{{range .}}
+      <tr>
+        <td class="mono">{{.SellerID}}</td>
+        <td>{{if .Found}}<span class="badge ok">بله</span>{{else}}<span class="badge bad">نه</span>{{end}}</td>
+        <td>{{.Name}}</td>
+        <td>{{.OwnerName}}</td>
+        <td>{{template "phones" .Phones}}</td>
+      </tr>
+      {{end}}</tbody>
+    </table></div>
+    {{end}}
+  </section>
+</form>
+{{end}}

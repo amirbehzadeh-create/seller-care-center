@@ -1,7 +1,7 @@
 {{define "content"}}
 <h1>سلرها</h1>
 <form method="get" action="/sellers" class="row">
-  <input name="q" value="{{.D.Q}}" placeholder="نام، شناسه یا شمارهٔ سلر" autofocus>
+  <input name="q" value="{{.D.Q}}" placeholder="نام فروشگاه یا صاحب حساب، شناسه یا هر شمارهٔ سلر" autofocus>
   <button class="primary">جست‌وجو</button>
   {{if .D.Q}}<a href="/sellers">نمایش همه</a>{{end}}
 </form>
@@ -12,8 +12,8 @@
   <tbody>{{range .D.List}}
   <tr>
     <td class="mono"><a href="/sellers/{{.ID}}">{{.ID}}</a></td>
-    <td>{{.Name}}</td>
-    <td class="mono">{{.Phone}}</td>
+    <td>{{.Name}}{{with .OwnerName}}<br><span class="muted">{{.}}</span>{{end}}</td>
+    <td><span class="mono">{{.Phone}}</span>{{if gt .Phones 1}} <span class="badge" title="شماره‌های دیگر در صفحهٔ سلر">+{{fa (add .Phones -1)}}</span>{{end}}</td>
     <td>{{.Segment}}</td>
     <td>{{jdt .CreatedAt}}</td>
     <td>{{fa .Signals}}</td>
