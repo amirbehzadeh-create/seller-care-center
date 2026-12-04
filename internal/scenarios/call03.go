@@ -5,6 +5,8 @@ import "strings"
 // Call03 is "campaign stopped by an empty wallet and not resumed" (Human Touch CALL-03).
 // Three queries on three servers: stopped campaigns with sellable products (shared MySQL),
 // low usable balance (marketplace MySQL), HS/MS segment (ClickHouse).
+// Cheque payers stay and are flagged in the summary (approved by Amir, 2026-12-04): the system itself
+// paused the campaign for an empty wallet, so an unreadable cheque balance does not change the reason.
 func Call03() *Definition {
 	return &Definition{
 		Code: "CALL-03",
