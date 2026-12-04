@@ -109,8 +109,22 @@ func TestSummaries(t *testing.T) {
 			t.Errorf("CALL-03 summary lacks %q:\n%s", want, text)
 		}
 	}
-	if notStoppedByWallet(Values{"stopped_by_wallet": "1"}) || !notStoppedByWallet(Values{"stopped_by_wallet": "0"}) {
-		t.Error("CALL-10 wallet filter")
+}
+
+// Rule from 2026-12-04: a wallet stop does not exclude a seller from CALL-10; the balance boundary
+// itself is included; cheque payers stay out.
+func TestCall10Rule(t *testing.T) {
+	d := Call10()
+	if d.Steps[1].Keep != nil || d.Steps[1].Missing != MissingKeep {
+		t.Error("CALL-10 step 2 must not drop anyone")
+	}
+	for _, q := range []string{d.Steps[2].SQL(), d.Recheck.SQL()} {
+		if !strings.Contains(q, "usable_search >= :min_balance") {
+			t.Errorf("balance boundary must be inclusive:\n%s", q)
+		}
+	}
+	if !strings.Contains(d.Steps[2].SQL(), "cheque_payer = 0") {
+		t.Error("cheque payers must stay out of CALL-10")
 	}
 }
 

@@ -24,8 +24,8 @@ func DemoDefinitions() []*Definition {
 			Steps: []Step{
 				{Name: "سلرهای ساکت (نمونه)", Role: RoleDemo, File: "demo10_a_quiet.sql"},
 				{Name: "علت توقف (نمونه)", Role: RoleDemo, File: "demo10_b_stop_reason.sql", Missing: MissingKeep,
-					Keep: notStoppedByWallet, KeepText: c10.Steps[1].KeepText},
-				{Name: "موجودی (نمونه)", Role: RoleDemo, File: "demo10_c_balance.sql", KeepText: "فقط سلرهای با موجودی بیشتر از حداقل"},
+					KeepText: c10.Steps[1].KeepText},
+				{Name: "موجودی (نمونه)", Role: RoleDemo, File: "demo10_c_balance.sql", KeepText: "فقط سلرهای با موجودی دست‌کم به اندازهٔ حداقل"},
 			},
 			Recheck: &Step{Name: "هنوز خرج نکرده و موجودی دارد؟", Role: RoleDemo, File: "demo10_recheck.sql"},
 			Summary: quietSummary,

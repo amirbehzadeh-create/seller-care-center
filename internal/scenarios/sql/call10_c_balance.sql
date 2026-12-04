@@ -9,8 +9,9 @@
 --   gift_open_general = جمع (amount − spent_amount) کارت‌های هدیهٔ general حذف‌نشده و منقضی‌نشده
 --   usable_search     = cash + gift_open_general
 --   cheque_payer      = در ۳۰ روز اخیر با چک خرج کرده (موجودی چک خواندنی نیست)
--- می‌ماند: usable_search > :min_balance (پیش‌فرض ۲٬۰۰۰٬۰۰۰ ریال = ۲۰۰ هزار تومان) و cheque_payer = 0
---   (تصمیم ۱۳ آذر ۱۴۰۵: چک‌پرداخت‌ها کنار می‌روند).
+-- می‌ماند: usable_search >= :min_balance (پیش‌فرض ۲٬۰۰۰٬۰۰۰ ریال = ۲۰۰ هزار تومان، خود مرز شامل) و
+--   cheque_payer = 0 (چک‌پرداخت‌ها کنار می‌روند؛ هر دو را امیر ۱۳ آذر ۱۴۰۵ تأیید کرد).
+-- تفاوت با فایل اصلی: آنجا «> 2000000 یا cheque_payer = 1» بود.
 -- تفاوت با 00a: پایه marketplace_sellers است نه seller_wallets، پس سلری که ردیف کیف پول ندارد ولی
 --   کارت هدیه دارد دیگر حذف نمی‌شود.
 -- =====================================================================================================
@@ -35,4 +36,4 @@ LEFT JOIN (SELECT DISTINCT marketplace_seller_id AS seller_id
              AND type = 'spend' AND status = 'accepted' AND cheque_id IS NOT NULL
              AND created_at >= DATE_SUB(DATE(:list_day), INTERVAL 30 DAY)) q ON q.seller_id = s.id
 WHERE s.id IN (:seller_ids)
-HAVING usable_search > :min_balance AND cheque_payer = 0
+HAVING usable_search >= :min_balance AND cheque_payer = 0

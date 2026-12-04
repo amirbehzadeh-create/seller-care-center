@@ -3,7 +3,7 @@
 -- منبع: Marketplace MySQL (digikala_marketplace)        واحد: ریال
 -- وضعیت: پیشنهادی؛ هنوز روی هیچ دیتابیسی اجرا نشده است.
 -- -----------------------------------------------------------------------------------------------------
--- سؤال: «سلر از روزی که در لیست آمد هنوز خرج سرچ‌ادز نکرده و هنوز بیش از :min_balance موجودی دارد؟»
+-- سؤال: «سلر از روزی که در لیست آمد هنوز خرج سرچ‌ادز نکرده و هنوز دست‌کم :min_balance موجودی دارد؟»
 --   spend_since_detected = خرج سرچ‌ادز از ابتدای :detected_day (روز آخرین لیستی که سلر را آورد) تا الان
 --   ردیف برنگردد ← سلر دوباره خرج کرده یا موجودی‌اش تمام شده ← دلیل خودکار بسته می‌شود.
 -- مرز روز به وقت ذخیرهٔ سرور است (تأییدنشده). علت توقف (مرحلهٔ ۲) دوباره بررسی نمی‌شود.
@@ -28,4 +28,4 @@ LEFT JOIN (SELECT seller_id, SUM(amount - spent_amount) AS gift_general
              AND expiration_date > NOW() AND amount > spent_amount
            GROUP BY seller_id) g ON g.seller_id = s.id
 WHERE s.id = :seller_id
-HAVING spend_since_detected = 0 AND usable_search > :min_balance
+HAVING spend_since_detected = 0 AND usable_search >= :min_balance
