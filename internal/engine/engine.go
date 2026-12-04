@@ -253,6 +253,10 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 		return fail("failed", err)
 	}
 	res, steps, err := e.Collect(ctx, def, params, sources.PurposeRun)
+	if err != nil && trigger == "schedule" && errors.Is(err, sources.ErrBusy) {
+		// The source is protecting itself right now; a later tick retries. Not a failed attempt.
+		return fail(store.RunBusy, err)
+	}
 	if errors.Is(err, ErrTruncated) {
 		if res != nil {
 			run.RowsReturned = len(res.Rows)
@@ -300,6 +304,7 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 		UnreachableDays: e.St.SettingInt(ctx, "unreachable_cooldown_days", 7),
 	}
 	today := e.Today()
+	resolveSkipped := 0
 
 	err = e.St.Tx(ctx, func(tx *sql.Tx) error {
 		for _, b := range batches {
@@ -370,6 +375,12 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 			if err != nil {
 				return err
 			}
+			if len(batches) == 0 && len(stale) > 0 {
+				// An empty list while reasons are open is more likely a lagging or empty source than every
+				// seller recovering at once: keep the reasons and say so on the run.
+				resolveSkipped = len(stale)
+				stale = nil
+			}
 			for _, s := range stale {
 				if err := store.CloseSignal(ctx, tx, s.ID, store.SigResolved, fmt.Sprintf("در اجرای #%d دیگر شرط این سناریو را نداشت", runID)); err != nil {
 					return err
@@ -394,6 +405,9 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 	}
 	if gst.Skipped > 0 {
 		notes = append(notes, fmt.Sprintf("%d ردیف بدون seller_id معتبر کنار گذاشته شد", gst.Skipped))
+	}
+	if resolveSkipped > 0 {
+		notes = append(notes, fmt.Sprintf("خروجی خالی بود؛ برطرف‌شدن خودکار %d دلیل باز انجام نشد (منبع را بررسی کنید)", resolveSkipped))
 	}
 	if cc != nil {
 		if fetched > 0 {
@@ -502,6 +516,7 @@ func (e *Engine) Review(ctx context.Context, caseID, userID int64, userName stri
 	}
 	cacheMin := e.St.SettingInt(ctx, "recheck_cache_minutes", 10)
 	var lines []ReviewLine
+	resolved := 0
 	for _, sg := range sigs {
 		if sg.LastReviewAt.Valid && time.Since(sg.LastReviewAt.Time) < time.Duration(cacheMin)*time.Minute {
 			lines = append(lines, ReviewLine{sg.ScenarioCode, "skipped",
@@ -540,6 +555,7 @@ func (e *Engine) Review(ctx context.Context, caseID, userID int64, userName stri
 				return lines, false, err
 			}
 			lines = append(lines, ReviewLine{sg.ScenarioCode, "resolved", "شرط دیگر برقرار نیست؛ این دلیل خودکار بسته شد"})
+			resolved++
 			continue
 		}
 		ev, _ := json.Marshal(MergeEvidence(ParseEvidence(sg.Evidence), res))
@@ -562,7 +578,8 @@ func (e *Engine) Review(ctx context.Context, caseID, userID int64, userName stri
 		return lines, false, err
 	}
 	e.St.Audit(ctx, nil, userID, "case.review", "case", fmt.Sprint(caseID), fmt.Sprintf("closed=%v", closed))
-	if closed {
+	// A resolved reason can change the case's main reason and priority even when the case stays open.
+	if closed || resolved > 0 {
 		if _, err := e.Replan(ctx); err != nil {
 			e.Log.Error("replan after review", "err", err)
 		}
@@ -608,10 +625,23 @@ func (e *Engine) RecordCall(ctx context.Context, in CallInput) error {
 		if len(in.Tags) == 0 {
 			return errors.New("برای تماس موفق حداقل یک برچسب نتیجه انتخاب کنید")
 		}
+		tags, err := e.St.OutcomeTags(ctx, true)
+		if err != nil {
+			return err
+		}
+		known := map[string]bool{}
+		for _, t := range tags {
+			known[t.Code] = true
+		}
+		for _, t := range in.Tags {
+			if !known[t] {
+				return fmt.Errorf("برچسب «%s» معتبر یا فعال نیست؛ صفحه را تازه کنید", t)
+			}
+		}
 	}
 	var fr *store.FailReason
 	if in.Result == "failed" {
-		reasons, err := e.St.FailReasons(ctx, false)
+		reasons, err := e.St.FailReasons(ctx, true)
 		if err != nil {
 			return err
 		}

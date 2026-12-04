@@ -341,9 +341,30 @@ func (s *Store) SaveScenario(ctx context.Context, x Scenario, userID int64, snap
 				x.ScheduleKind, x.ScheduleTime, x.ScheduleDay, x.CallScript, x.SignalTTLDays, x.AutoResolveMissing, x.Version, now, nullInt(userID), id); err != nil {
 				return err
 			}
-			// Keep cached case priority in line with the new scenario priority.
-			if _, err := tx.ExecContext(ctx, `UPDATE cases SET priority=? WHERE status='open' AND primary_scenario_id=?`, x.Priority, id); err != nil {
+			// The new priority can change the main reason of any open case that has a reason of this
+			// scenario (not only cases where it is already the main one): re-derive them all.
+			rows, err := tx.QueryContext(ctx, `SELECT DISTINCT c.id FROM cases c JOIN signals s ON s.case_id = c.id
+				WHERE c.status='open' AND s.scenario_id=? AND s.status='open'`, id)
+			if err != nil {
 				return err
+			}
+			var ids []int64
+			for rows.Next() {
+				var cid int64
+				if err := rows.Scan(&cid); err != nil {
+					rows.Close()
+					return err
+				}
+				ids = append(ids, cid)
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+			for _, cid := range ids {
+				if err := recomputeCasePrimary(ctx, tx, cid); err != nil {
+					return err
+				}
 			}
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO scenario_revisions (scenario_id, version, snapshot, changed_by, changed_at) VALUES (?,?,?,?,?)`,

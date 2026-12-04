@@ -192,13 +192,15 @@ func (s *Store) Audit(ctx context.Context, q querier, userID int64, action, enti
 }
 
 // Lock takes a MySQL named lock on a dedicated connection. Call the returned release func when done.
+// The name is scoped to the current database, so two app databases on one MySQL server (e.g. staging
+// and production) never block each other.
 func (s *Store) Lock(ctx context.Context, name string, wait time.Duration) (func(), error) {
 	conn, err := s.DB.Conn(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var got sql.NullInt64
-	if err := conn.QueryRowContext(ctx, `SELECT GET_LOCK(?, ?)`, name, int(wait.Seconds())).Scan(&got); err != nil {
+	if err := conn.QueryRowContext(ctx, `SELECT GET_LOCK(CONCAT(DATABASE(), '.', ?), ?)`, name, int(wait.Seconds())).Scan(&got); err != nil {
 		conn.Close()
 		return nil, err
 	}
@@ -207,7 +209,7 @@ func (s *Store) Lock(ctx context.Context, name string, wait time.Duration) (func
 		return nil, fmt.Errorf("قفل %s در دسترس نیست (عملیات دیگری در حال اجراست)", name)
 	}
 	return func() {
-		_, _ = conn.ExecContext(context.Background(), `SELECT RELEASE_LOCK(?)`, name)
+		_, _ = conn.ExecContext(context.Background(), `SELECT RELEASE_LOCK(CONCAT(DATABASE(), '.', ?))`, name)
 		conn.Close()
 	}, nil
 }

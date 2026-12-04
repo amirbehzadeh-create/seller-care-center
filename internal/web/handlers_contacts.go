@@ -190,6 +190,8 @@ func (s *Server) sellersRecover(w http.ResponseWriter, r *http.Request) {
 		s.redirectMsg(w, r, back, "", engine.ErrRecoverySourceUnavailable.Error())
 	case errors.Is(err, engine.ErrRecoveryInProgress):
 		s.redirectMsg(w, r, back, "", engine.ErrRecoveryInProgress.Error())
+	case errors.Is(err, engine.ErrRecoveryTooSoon):
+		s.redirectMsg(w, r, back, "", fa(err.Error()))
 	case err != nil:
 		s.Log.Error("seller profile recovery failed", "error_type", fmt.Sprintf("%T", err), "checked", result.Checked)
 		msg := "بازیابی کامل نشد. وضعیت منبع اطلاعات سلر را بررسی کنید و دوباره تلاش کنید."

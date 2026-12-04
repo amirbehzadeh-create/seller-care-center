@@ -132,12 +132,20 @@ func (s *Scheduler) isDue(ctx context.Context, sc *store.Scenario, now time.Time
 	if now.Hour()*60+now.Minute() < h*60+m {
 		return false, ""
 	}
-	src, err := s.E.PrimarySource(ctx, sc)
-	if err != nil || !src.Active {
-		return false, "source inactive"
+	def, err := s.E.Def(sc)
+	if err != nil {
+		return false, err.Error()
 	}
-	if ok, _ := sources.InAllowedHours(src.AllowedHours, now.Hour()); !ok {
-		return false, "outside allowed hours"
+	// Every step's source must be mapped and active, and inside its allowed hours. A missing or
+	// inactive source is a configuration error: it is let through once a day so the run fails at
+	// once (before any query) and the admin sees it in the run history, instead of a silent skip.
+	srcs, cfgErr := s.E.StepSources(ctx, def)
+	if cfgErr == nil {
+		for _, src := range srcs {
+			if ok, _ := sources.InAllowedHours(src.AllowedHours, now.Hour()); !ok {
+				return false, "outside allowed hours of " + src.Name
+			}
+		}
 	}
 	// A successful run started at or after today's scheduled time already gave fresh data, even if an
 	// admin started it by hand: do not query the source again. A manual run before that time does not count.
@@ -156,6 +164,17 @@ func (s *Scheduler) isDue(ctx context.Context, sc *store.Scenario, now time.Time
 	if okRuns > 0 {
 		return false, ""
 	}
+	if cfgErr != nil {
+		if failed > 0 {
+			return false, "source configuration error already reported today"
+		}
+		return true, ""
+	}
+	// The first step's source is still inside its minimum interval (e.g. another scenario just ran
+	// on it): wait for a later tick without recording a failure.
+	if wait := MinIntervalLeft(srcs[0], time.Now()); wait > 0 {
+		return false, "source busy for " + wait.String()
+	}
 	if failed >= maxScheduledFailuresPerDay {
 		return false, "too many failures today"
 	}
@@ -163,4 +182,16 @@ func (s *Scheduler) isDue(ctx context.Context, sc *store.Scenario, now time.Time
 		return false, "waiting after failure"
 	}
 	return true, ""
+}
+
+// MinIntervalLeft is how long a source must still rest before a list-building run may use it.
+func MinIntervalLeft(src *store.DataSource, now time.Time) time.Duration {
+	if src == nil || !src.LastRunAt.Valid {
+		return 0
+	}
+	wait := time.Duration(src.MinIntervalSec)*time.Second - now.Sub(src.LastRunAt.Time)
+	if wait < 0 {
+		return 0
+	}
+	return wait
 }

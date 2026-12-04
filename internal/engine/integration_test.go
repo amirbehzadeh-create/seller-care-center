@@ -256,8 +256,13 @@ func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {
 	}
 }
 
+// TestDBLock is the MySQL named lock every integration test holds while it uses the test database, so
+// packages that run in parallel (go test ./...) do not drop each other's tables.
+const TestDBLock = "htcrm_integration_tests"
+
 func resetDB(t *testing.T, db *sql.DB) {
 	t.Helper()
+	lockTestDB(t, db)
 	rows, err := db.Query(`SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()`)
 	if err != nil {
 		t.Fatal(err)
@@ -281,4 +286,22 @@ func itDef(code, candidate, recheck string, more ...scenarios.Step) *scenarios.D
 		d.Recheck = &scenarios.Step{Name: "recheck", Role: "it", Query: recheck}
 	}
 	return d
+}
+
+// lockTestDB holds TestDBLock until the test ends (the session ends with the connection).
+func lockTestDB(t *testing.T, db *sql.DB) {
+	t.Helper()
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got sql.NullInt64
+	if err := conn.QueryRowContext(context.Background(), `SELECT GET_LOCK(?, 300)`, TestDBLock).Scan(&got); err != nil || got.Int64 != 1 {
+		conn.Close()
+		t.Fatalf("test database lock: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = conn.ExecContext(context.Background(), `SELECT RELEASE_LOCK(?)`, TestDBLock)
+		conn.Close()
+	})
 }

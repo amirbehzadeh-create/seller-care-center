@@ -278,7 +278,14 @@ func (e *Engine) RefreshProfile(ctx context.Context, sellerID int64) (*store.Sel
 var (
 	ErrRecoverySourceUnavailable = errors.New("منبع اطلاعات سلر برای بازیابی فعال نیست")
 	ErrRecoveryInProgress        = errors.New("بازیابی داده‌های سلرها در حال انجام است")
+	ErrRecoveryTooSoon           = errors.New("بازیابی داده‌های سلرها همین چند دقیقه پیش انجام شد")
 )
+
+// RecoveryGap is the least time between two recoveries (any user): sellers just reported as not
+// found are not queried again right away, and the seller database is not hit on every click.
+const RecoveryGap = 5 * time.Minute
+
+const settingLastRecovery = "last_profile_recovery_at"
 
 type ProfileRecovery struct {
 	Checked     int
@@ -302,6 +309,18 @@ func (e *Engine) RecoverMissingProfiles(ctx context.Context) (ProfileRecovery, e
 		return result, fmt.Errorf("%w: %w", ErrRecoveryInProgress, err)
 	}
 	defer release()
+	set, err := e.St.Settings(ctx)
+	if err != nil {
+		return result, err
+	}
+	if last, err := time.Parse(time.RFC3339, set[settingLastRecovery]); err == nil {
+		if wait := RecoveryGap - time.Since(last); wait > 0 {
+			return result, fmt.Errorf("%w؛ %d دقیقهٔ دیگر دوباره امتحان کنید", ErrRecoveryTooSoon, int(wait.Minutes())+1)
+		}
+	}
+	if err := e.St.SetSetting(ctx, settingLastRecovery, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		return result, err
+	}
 
 	for afterID := int64(0); ; {
 		ids, err := e.St.MissingProfileIDs(ctx, afterID, ContactBatch)

@@ -39,4 +39,4 @@ WHERE marketplace_seller_id = :seller_id
            AND created_at < toDateTime(toDate(:list_day), 'Asia/Tehran')))
 GROUP BY seller_id
 HAVING spend_base_P >= :min_prev                       -- همان کف کوئری اصلی
-   AND spend_now_C <= (1 - :min_drop) * spend_base_P    -- هنوز همان افت
+   AND toFloat64(spend_now_C) <= (1 - :min_drop) * toFloat64(spend_base_P)    -- هنوز همان افت (toFloat64 برای ستون Decimal)

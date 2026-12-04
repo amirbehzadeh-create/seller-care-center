@@ -60,7 +60,7 @@ drop08 AS (
       AND marketplace_seller_id NOT IN (1, 744411)
     GROUP BY seller_id
     HAVING spend_prev_P >= :min_prev
-       AND spend_cur_C <= (1 - :min_drop) * spend_prev_P
+       AND toFloat64(spend_cur_C) <= (1 - :min_drop) * toFloat64(spend_prev_P)   -- toFloat64: Decimal × Float در ClickHouse تعریف نشده
 )
 SELECT d.seller_id                                                AS seller_id,
        if(ifNull(s.segment, '') = '', 'LS', s.segment)            AS segment,

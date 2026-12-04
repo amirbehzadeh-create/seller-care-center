@@ -1,10 +1,12 @@
 package scheduler
 
 import (
+	"database/sql"
 	"testing"
 	"time"
 
 	"htcrm/internal/jalali"
+	"htcrm/internal/store"
 )
 
 func TestDueTodayMonthly(t *testing.T) {
@@ -48,5 +50,21 @@ func TestParseHHMM(t *testing.T) {
 		if _, _, err := ParseHHMM(bad); err == nil {
 			t.Fatalf("expected error for %q", bad)
 		}
+	}
+}
+
+func TestMinIntervalLeft(t *testing.T) {
+	now := time.Now()
+	src := &store.DataSource{MinIntervalSec: 300}
+	if MinIntervalLeft(src, now) != 0 || MinIntervalLeft(nil, now) != 0 {
+		t.Fatal("never-used source must be ready")
+	}
+	src.LastRunAt = sql.NullTime{Time: now.Add(-100 * time.Second), Valid: true}
+	if got := MinIntervalLeft(src, now); got != 200*time.Second {
+		t.Fatalf("left = %v", got)
+	}
+	src.LastRunAt.Time = now.Add(-time.Hour)
+	if MinIntervalLeft(src, now) != 0 {
+		t.Fatal("rested source must be ready")
 	}
 }

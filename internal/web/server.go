@@ -450,6 +450,8 @@ func (s *Server) funcs() template.FuncMap {
 				return "رد شد (بیش از سقف ردیف)"
 			case "running":
 				return "در حال اجرا"
+			case store.RunBusy:
+				return "منبع مشغول بود (دوباره تلاش می‌شود)"
 			}
 			return st
 		},

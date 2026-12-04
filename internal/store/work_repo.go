@@ -209,19 +209,23 @@ func TouchSignal(ctx context.Context, tx *sql.Tx, id, runID int64, evidence, sta
 	return err
 }
 
-// CloseSignal ends a signal (resolved / expired / closed) and frees its open key.
+// CloseSignal ends a signal (resolved / expired / closed) and frees its open key. A signal that is
+// already closed is left as it is (e.g. a slow review finishing after the case was closed by a call).
 func CloseSignal(ctx context.Context, q querier, id int64, status, note string) error {
-	_, err := q.ExecContext(ctx, `UPDATE signals SET status=?, note=?, closed_at=?, open_key=NULL WHERE id=?`, status, trunc(note, 500), Now(), id)
+	_, err := q.ExecContext(ctx, `UPDATE signals SET status=?, note=?, closed_at=?, open_key=NULL WHERE id=? AND open_key IS NOT NULL`,
+		status, trunc(note, 500), Now(), id)
 	return err
 }
 
-// MarkSignalReviewed stores the time and outcome of a review that found the signal still valid.
+// MarkSignalReviewed stores the time and outcome of a review that found the signal still valid
+// (only while the signal is still active).
 func MarkSignalReviewed(ctx context.Context, q querier, id int64, evidence, note string) error {
 	if evidence == "" {
-		_, err := q.ExecContext(ctx, `UPDATE signals SET last_review_at=?, note=? WHERE id=?`, Now(), trunc(note, 500), id)
+		_, err := q.ExecContext(ctx, `UPDATE signals SET last_review_at=?, note=? WHERE id=? AND open_key IS NOT NULL`, Now(), trunc(note, 500), id)
 		return err
 	}
-	_, err := q.ExecContext(ctx, `UPDATE signals SET last_review_at=?, note=?, evidence=? WHERE id=?`, Now(), trunc(note, 500), evidence, id)
+	_, err := q.ExecContext(ctx, `UPDATE signals SET last_review_at=?, note=?, evidence=? WHERE id=? AND open_key IS NOT NULL`,
+		Now(), trunc(note, 500), evidence, id)
 	return err
 }
 
@@ -833,6 +837,10 @@ func (s *Store) FinishRun(ctx context.Context, r Run) error {
 		r.Error, Now(), r.ID)
 	return err
 }
+
+// RunBusy is the status of a scheduled run that found its source protecting itself (minimum interval,
+// concurrency); it is neither a success nor a failed attempt, so the scheduler simply tries again.
+const RunBusy = "busy"
 
 // FailStaleRuns marks runs left in "running" state (e.g. after a crash) as failed.
 func (s *Store) FailStaleRuns(ctx context.Context, olderThan time.Duration) error {

@@ -211,6 +211,13 @@ func TestIntegrationRecoverMissingProfiles(t *testing.T) {
 	// A later run can recover a previously absent seller without looking up the already recovered seller.
 	mustExec(t, st.DB, "UPDATE it_recovery SET business_name='Do not overwrite' WHERE seller_id=1")
 	mustExec(t, st.DB, "INSERT INTO it_recovery VALUES (5,'Found later','09120000005')")
+	// Right after a recovery, another click does not query the seller database again.
+	if result, err := e.RecoverMissingProfiles(ctx); !errors.Is(err, ErrRecoveryTooSoon) || result.Checked != 0 {
+		t.Fatalf("second recovery within the gap: %+v, %v", result, err)
+	}
+	if err := st.SetSetting(ctx, "last_profile_recovery_at", ""); err != nil {
+		t.Fatal(err)
+	}
 	result, err = e.RecoverMissingProfiles(ctx)
 	if err != nil || result.Checked != 2 || result.Recovered != 1 || result.Unavailable != 1 {
 		t.Fatalf("retry result = %+v, error = %v", result, err)

@@ -91,6 +91,24 @@ func (e *Engine) PrimarySource(ctx context.Context, sc *store.Scenario) (*store.
 	return e.RoleSource(ctx, d.Steps[0].Role)
 }
 
+// StepSources returns the data source of every step, in step order. It fails when a role has no
+// source or its source is inactive, so a run can stop before querying anything (a missing source
+// for step 2 must not cost a heavy step-1 query first).
+func (e *Engine) StepSources(ctx context.Context, d *scenarios.Definition) ([]*store.DataSource, error) {
+	out := make([]*store.DataSource, len(d.Steps))
+	for i, step := range d.Steps {
+		src, err := e.RoleSource(ctx, step.Role)
+		if err != nil {
+			return nil, fmt.Errorf("مرحلهٔ %d (%s): %w", i+1, step.Name, err)
+		}
+		if !src.Active {
+			return nil, fmt.Errorf("مرحلهٔ %d (%s): منبع داده %s غیرفعال است", i+1, step.Name, src.Name)
+		}
+		out[i] = src
+	}
+	return out, nil
+}
+
 // StepStat is what one step did.
 type StepStat struct {
 	Name     string
@@ -105,11 +123,11 @@ type StepStat struct {
 // Any error or truncated step fails the whole collection: a partial list must never look complete.
 func (e *Engine) Collect(ctx context.Context, d *scenarios.Definition, params map[string]any, firstPurpose string) (*sources.Result, []StepStat, error) {
 	var stats []StepStat
-	first := d.Steps[0]
-	src, err := e.RoleSource(ctx, first.Role)
+	srcs, err := e.StepSources(ctx, d)
 	if err != nil {
 		return nil, nil, err
 	}
+	first, src := d.Steps[0], srcs[0]
 	res, err := e.Ex.Query(ctx, src, first.SQL(), params, firstPurpose)
 	if err != nil {
 		return nil, nil, fmt.Errorf("مرحلهٔ ۱ (%s): %w", first.Name, err)
@@ -131,10 +149,7 @@ func (e *Engine) Collect(ctx context.Context, d *scenarios.Definition, params ma
 			stats = append(stats, st)
 			continue
 		}
-		ssrc, err := e.RoleSource(ctx, step.Role)
-		if err != nil {
-			return nil, nil, fmt.Errorf("مرحلهٔ %d (%s): %w", n, step.Name, err)
-		}
+		ssrc := srcs[n-1]
 		st.Source = ssrc.Name
 		var cols []string
 		got := map[int64][]string{}
