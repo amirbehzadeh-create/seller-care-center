@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"htcrm/internal/jalali"
 	"htcrm/internal/scenarios"
 	"htcrm/internal/sources"
 	"htcrm/internal/store"
@@ -243,7 +244,7 @@ func StepNotes(stats []StepStat) string {
 		}
 		parts = append(parts, fmt.Sprintf("مرحلهٔ %d (%s): %d از %d ماند", i+1, s.Name, s.Kept, s.In))
 	}
-	return strings.Join(parts, "، ")
+	return jalali.FaDigits(strings.Join(parts, "، "))
 }
 
 // SyncDefinitions makes the scenarios table follow the code: a missing scenario is created

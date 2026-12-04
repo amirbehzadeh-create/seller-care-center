@@ -88,7 +88,7 @@ func TestIntegrationMultiStep(t *testing.T) {
 	if got := sellersOf(res); got != "1,3" {
 		t.Fatalf("dry run sellers = %s (%s)", got, StepNotes(stats))
 	}
-	if n := StepNotes(stats); !strings.Contains(n, "4 از 5") || !strings.Contains(n, "2 از 4") {
+	if n := StepNotes(stats); !strings.Contains(n, "۴ از ۵") || !strings.Contains(n, "۲ از ۴") {
 		t.Errorf("step notes = %s", n)
 	}
 	if strings.Join(res.Columns, ",") != "seller_id,seller_name,phone,last_spend_day,spend_30d,stopped_by_wallet,stop_reasons,usable_search" {
@@ -99,7 +99,7 @@ func TestIntegrationMultiStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if run.SellersCount != 2 || run.CasesNew != 2 || !strings.Contains(run.Error.String, "از 5 ماند") {
+	if run.SellersCount != 2 || run.CasesNew != 2 || !strings.Contains(run.Error.String, "از ۵ ماند") {
 		t.Fatalf("run = %+v", run)
 	}
 	// Seller 3 was kept without status rows: empty stop columns, balance from step 3.
