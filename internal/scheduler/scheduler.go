@@ -119,7 +119,7 @@ func SlotStart(now time.Time, h, m int) time.Time {
 }
 
 func (s *Scheduler) isDue(ctx context.Context, sc *store.Scenario, now time.Time) (bool, string) {
-	if !sc.Active || sc.ScheduleKind == "manual" || !sc.SourceID.Valid {
+	if !sc.Active || sc.ScheduleKind == "manual" {
 		return false, ""
 	}
 	if !DueToday(sc.ScheduleKind, sc.ScheduleDay, now) {
@@ -132,7 +132,7 @@ func (s *Scheduler) isDue(ctx context.Context, sc *store.Scenario, now time.Time
 	if now.Hour()*60+now.Minute() < h*60+m {
 		return false, ""
 	}
-	src, err := s.E.St.Source(ctx, sc.SourceID.Int64)
+	src, err := s.E.PrimarySource(ctx, sc)
 	if err != nil || !src.Active {
 		return false, "source inactive"
 	}

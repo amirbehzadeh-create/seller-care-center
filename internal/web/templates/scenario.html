@@ -1,29 +1,23 @@
 {{define "content"}}
 {{$s := .D.S}}
 <div class="head-row">
-  <h1>{{if $s.ID}}سناریو {{$s.Code}} <span class="muted">نسخهٔ {{fa $s.Version}}</span>{{else}}سناریوی جدید{{end}}</h1>
-  {{if $s.ID}}
+  <h1>سناریو {{$s.Code}} — {{$s.Name}} <span class="muted">نسخهٔ {{fa $s.Version}}</span></h1>
+  {{if .D.Def}}
   <form method="post" action="/admin/scenarios/{{$s.ID}}/run" class="inline">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <button class="secondary" title="کوئری نسخهٔ ذخیره‌شده اجرا و نتیجه وارد سیستم می‌شود">اجرای الان و ساخت لیست</button>
+    <button class="secondary" title="کوئری‌های سناریو با تنظیمات ذخیره‌شده اجرا و نتیجه وارد سیستم می‌شود">اجرای الان و ساخت لیست</button>
   </form>
   {{end}}
 </div>
+{{if not .D.Def}}<div class="flash err">این سناریو در کد برنامه تعریف نشده است (احتمالاً سناریوی قدیمیِ ساخته‌شده در پنل)؛ اجرا و بازبینی نمی‌شود و نمی‌تواند فعال شود.</div>{{end}}
+<p class="muted">{{$s.Description}}</p>
 
 <form method="post" action="/admin/scenarios/save" class="stack">
   <input type="hidden" name="_csrf" value="{{.CSRF}}">
   <input type="hidden" name="id" value="{{$s.ID}}">
   <section class="card grid">
-    <label>کد (لاتین، یکتا) <input name="code" value="{{$s.Code}}" required dir="ltr" placeholder="CALL-03"></label>
-    <label>نام <input name="name" value="{{$s.Name}}" required></label>
     <label>اولویت (کمتر = زودتر) <input name="priority" value="{{$s.Priority}}" inputmode="numeric"></label>
     <label class="chk"><input type="checkbox" name="active" value="1" {{if $s.Active}}checked{{end}}> فعال</label>
-    <label>منبع داده
-      <select name="source_id">
-        <option value="0">—</option>
-        {{range .D.Sources}}<option value="{{.ID}}" {{if and $s.SourceID.Valid (eq $s.SourceID.Int64 .ID)}}selected{{end}}>{{.Name}}{{if not .Active}} (غیرفعال){{end}}</option>{{end}}
-      </select>
-    </label>
     <label>زمان‌بندی
       <select name="schedule_kind">
         <option value="manual" {{if eq $s.ScheduleKind "manual"}}selected{{end}}>دستی</option>
@@ -37,45 +31,53 @@
     <label class="chk"><input type="checkbox" name="auto_resolve_missing" value="1" {{if $s.AutoResolveMissing}}checked{{end}}> اگر سلر در اجرای بعدی نیامد، دلیلش خودکار «برطرف شد» بخورد</label>
   </section>
 
+  {{with .D.Params}}
+  <section class="card grid">
+    <h2 class="full">آستانه‌ها</h2>
+    {{range .}}<label>{{.Label}}{{if .Unit}} ({{.Unit}}){{end}} <input name="param_{{.Key}}" value="{{.Value}}" dir="ltr" inputmode="decimal"> <span class="muted mono">:{{.Key}}</span></label>{{end}}
+  </section>
+  {{end}}
+
   <section class="card">
-    <label>توضیح سناریو <textarea name="description" rows="2">{{$s.Description}}</textarea></label>
     <label>متن تماس برای کارشناس <textarea name="call_script" rows="4">{{$s.CallScript}}</textarea></label>
   </section>
 
+  {{with .D.Steps}}
   <section class="card">
-    <h2>کوئری ساخت لیست</h2>
-    <p class="muted">فقط یک دستور SELECT یا WITH. ستون <code>seller_id</code> الزامی است. ستون‌های <code>seller_name</code>، <code>phone</code> و <code>segment</code> (اگر باشند) روی پروفایل سلر می‌نشینند و بقیهٔ ستون‌ها به‌عنوان شاهد کنار دلیل نمایش داده می‌شوند. ستون <code>phone</code> فقط وقتی الزامی است که «اطلاعات سلر» در ادمین خاموش باشد؛ وقتی روشن است، همهٔ شماره‌ها از دیتابیس سلرها گرفته می‌شود.
-      پارامترهای آماده: <code>:as_of</code> (زمان تهران)، <code>:as_of_utc</code>، <code>:list_day</code> و <code>:today</code> (روز تهران). پارامترهای دیگر را در JSON پایین تعریف کنید.</p>
-    <textarea name="candidate_sql" rows="14" dir="ltr" class="code" required>{{$s.CandidateSQL}}</textarea>
-    {{with .D.CandidateParams}}<p class="muted">پارامترهای این کوئری: {{range .}}<code>:{{.}}</code> {{end}}</p>{{end}}
+    <h2>کوئری‌ها (فقط‌خواندنی؛ در کد برنامه تعریف شده‌اند)</h2>
+    <p class="muted">تغییر کوئری فقط با تغییر کد، تست و بازبینی ممکن است. مرحلهٔ اول سلرهای کاندید را پیدا می‌کند؛ هر مرحلهٔ بعدی روی سلرهای باقی‌مانده (<code>:seller_ids</code>) اجرا می‌شود و فقط کسانی که برمی‌گرداند می‌مانند، مگر خلافش نوشته شده باشد. ستون‌های همهٔ مراحل کنار دلیل تماس ذخیره می‌شوند.</p>
+    {{range .}}
+    <details {{if eq .N 1}}open{{end}}>
+      <summary>مرحلهٔ {{fa .N}}: {{.Name}} — {{.Role}} ← {{if .SourceMissing}}<span class="badge bad">منبع انتخاب نشده</span>{{else}}<b>{{.Source}}</b>{{end}}</summary>
+      {{if .KeepText}}<p class="muted">{{.KeepText}}</p>{{else if .MissingKeep}}<p class="muted">سلری که این کوئری برنمی‌گرداند می‌ماند.</p>{{end}}
+      <pre dir="ltr" class="code">{{.SQL}}</pre>
+    </details>
+    {{end}}
+    {{with $.D.Recheck}}
+    <details>
+      <summary>بازبینی (دکمهٔ «بازبینی وضعیت»): {{.Name}} — {{.Role}} ← {{if .SourceMissing}}<span class="badge bad">منبع انتخاب نشده</span>{{else}}<b>{{.Source}}</b>{{end}}</summary>
+      <p class="muted">برای یک سلر اجرا می‌شود؛ اگر ردیفی برنگرداند، دلیل خودکار بسته می‌شود.</p>
+      <pre dir="ltr" class="code">{{.SQL}}</pre>
+    </details>
+    {{end}}
+    <p class="muted">منبع هر نقش در <a href="/admin/sources">منابع داده</a> انتخاب می‌شود.</p>
   </section>
-
-  <section class="card">
-    <h2>کوئری بازبینی (برای دکمهٔ «بازبینی وضعیت»)</h2>
-    <p class="muted">برای یک سلر اجرا می‌شود و باید <code>:seller_id</code> داشته باشد. اگر ردیفی برنگرداند یعنی شرط دیگر برقرار نیست و دلیل خودکار بسته می‌شود. خالی بگذارید اگر بازبینی ندارد.<br>
-      پارامترهای آماده علاوه بر بالایی‌ها: <code>:detected_day</code> روزی (به وقت تهران) که این سناریو آخرین بار این سلر را در لیست آورد، و <code>:first_detected_day</code> روز اولین شناسایی همین دلیل.
-      با این دو، بازهٔ مقایسه روی روز شناسایی ثابت می‌ماند و فقط «وضعیت امروز» با <code>:list_day</code> جلو می‌آید. در تست بازبینی، اگر این سلر برای این سناریو دلیلی نداشته باشد، هر دو امروز در نظر گرفته می‌شوند.</p>
-    <textarea name="recheck_sql" rows="8" dir="ltr" class="code">{{$s.RecheckSQL}}</textarea>
-    {{with .D.RecheckParams}}<p class="muted">پارامترهای این کوئری: {{range .}}<code>:{{.}}</code> {{end}}</p>{{end}}
-  </section>
-
-  <section class="card">
-    <label>پارامترهای سناریو (JSON) — آستانه‌ها را اینجا بگذارید تا بدون دست زدن به SQL عوض شوند
-      <textarea name="params_json" rows="3" dir="ltr" class="code">{{$s.ParamsJSON}}</textarea></label>
-    <p class="muted">نمونه: <code>{"max_balance": 1000000, "min_hours": 72}</code> و در کوئری: <code>:max_balance</code></p>
-  </section>
+  {{end}}
 
   <div class="row sticky">
     <button class="primary" name="action" value="save">ذخیره (نسخهٔ جدید)</button>
-    <button class="secondary" name="action" value="test" title="کوئری فرم فعلی اجرا می‌شود ولی چیزی وارد سیستم نمی‌شود">تست کوئری لیست</button>
+    {{if .D.Def}}
+    <button class="secondary" name="action" value="test" title="با تنظیمات فرم فعلی اجرا می‌شود ولی چیزی وارد سیستم نمی‌شود">تست لیست</button>
     <input name="test_seller_id" placeholder="seller_id نمونه" size="12" dir="ltr">
-    <button class="secondary" name="action" value="test_recheck">تست کوئری بازبینی</button>
+    <button class="secondary" name="action" value="test_recheck">تست بازبینی</button>
+    {{end}}
   </div>
 </form>
 
 {{if .D.TestKind}}
 <section class="card">
   <h2>نتیجهٔ تست {{if eq .D.TestKind "test_recheck"}}بازبینی{{else}}لیست{{end}}</h2>
+  {{with .D.TestSteps}}<p>{{.}}</p>{{end}}
   {{if .D.TestCols}}
   <p class="muted">{{fa .D.TestTotal}} ردیف در {{fa .D.TestMs}} میلی‌ثانیه{{if .D.TestTruncated}} — <b>بیش از سقف ردیف منبع؛ در اجرای واقعی وارد نمی‌شود</b>{{end}}. حداکثر ۵۰ ردیف نمایش داده می‌شود. هیچ داده‌ای وارد سیستم نشد.</p>
   <div class="tbl"><table class="ev">

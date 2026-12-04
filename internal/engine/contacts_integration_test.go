@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"htcrm/internal/scenarios"
 	"htcrm/internal/sources"
 	"htcrm/internal/store"
 )
@@ -59,6 +60,10 @@ func TestIntegrationContactEnrichment(t *testing.T) {
 	sc := store.Scenario{Code: "IT-C", Name: "C", Priority: 10, Active: true, SourceID: sql.NullInt64{Int64: srcID, Valid: true},
 		ScheduleKind: "manual", ScheduleTime: "10:00", ScheduleDay: 15, ParamsJSON: `{}`,
 		CandidateSQL: `SELECT seller_id, seller_name FROM it_cand`}
+	e.Defs = scenarios.NewRegistry(itDef("IT-C", sc.CandidateSQL, ""))
+	if err := e.SetRoleSource(ctx, "it", srcID); err != nil {
+		t.Fatal(err)
+	}
 	scID, err := st.SaveScenario(ctx, sc, 0, "{}")
 	if err != nil {
 		t.Fatal(err)

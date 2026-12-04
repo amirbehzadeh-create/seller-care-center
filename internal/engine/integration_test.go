@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"htcrm/internal/policy"
+	"htcrm/internal/scenarios"
 	"htcrm/internal/sources"
 	"htcrm/internal/store"
 )
@@ -57,6 +58,11 @@ func TestIntegrationFullFlow(t *testing.T) {
 		RecheckSQL:   `SELECT seller_id FROM it_candidates WHERE active=1 AND kind=:k AND seller_id=:seller_id AND :first_detected_day <= :detected_day AND :detected_day <= :list_day`}
 	scB := scA
 	scB.Code, scB.Name, scB.Priority, scB.ParamsJSON = "IT-B", "B", 5, `{"k":"B"}`
+	// Scenarios are defined in code; the test brings its own definitions on role "it".
+	e.Defs = scenarios.NewRegistry(itDef("IT-A", scA.CandidateSQL, scA.RecheckSQL), itDef("IT-B", scA.CandidateSQL, scA.RecheckSQL))
+	if err := e.SetRoleSource(ctx, "it", srcID); err != nil {
+		t.Fatal(err)
+	}
 	idA, err := st.SaveScenario(ctx, scA, 0, "{}")
 	if err != nil {
 		t.Fatal(err)
@@ -266,4 +272,13 @@ func resetDB(t *testing.T, db *sql.DB) {
 	for _, n := range names {
 		mustExec(t, db, "DROP TABLE `"+n+"`")
 	}
+}
+
+// itDef is a one-step test scenario on source role "it".
+func itDef(code, candidate, recheck string, more ...scenarios.Step) *scenarios.Definition {
+	d := &scenarios.Definition{Code: code, Name: code, Steps: append([]scenarios.Step{{Name: "candidates", Role: "it", Query: candidate}}, more...)}
+	if recheck != "" {
+		d.Recheck = &scenarios.Step{Name: "recheck", Role: "it", Query: recheck}
+	}
+	return d
 }

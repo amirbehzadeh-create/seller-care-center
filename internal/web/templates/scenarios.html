@@ -1,13 +1,12 @@
 {{define "content"}}
 <div class="head-row">
   <h1>سناریوهای تماس</h1>
-  <a class="btn primary" href="/admin/scenarios/new">سناریوی جدید</a>
 </div>
-<p class="muted">هر سناریو یک کوئری دارد که سلرهای واجد شرایط را برمی‌گرداند. عدد اولویت کمتر یعنی زودتر تماس گرفته شود. اگر سلر هم‌زمان چند دلیل داشته باشد، یک پرونده و یک تماس می‌گیرد و دلیل اصلی، دلیلی است که اولویت بالاتری دارد.</p>
+<p class="muted">سناریوها و کوئری‌هایشان در کد برنامه تعریف شده‌اند (یک یا چند مرحله روی چند دیتابیس)؛ اینجا فقط تنظیماتشان عوض می‌شود. سناریوی تازه با نسخهٔ جدید برنامه، غیرفعال، اضافه می‌شود. عدد اولویت کمتر یعنی زودتر تماس گرفته شود. اگر سلر هم‌زمان چند دلیل داشته باشد، یک پرونده و یک تماس می‌گیرد و دلیل اصلی، دلیلی است که اولویت بالاتری دارد.</p>
 <form method="post" action="/admin/scenarios/priorities">
   <input type="hidden" name="_csrf" value="{{.CSRF}}">
   <div class="tbl"><table>
-    <thead><tr><th>اولویت</th><th>کد</th><th>نام</th><th>وضعیت</th><th>منبع</th><th>زمان‌بندی</th><th>آخرین اجرا</th><th></th></tr></thead>
+    <thead><tr><th>اولویت</th><th>کد</th><th>نام</th><th>وضعیت</th><th>مراحل</th><th>زمان‌بندی</th><th>آخرین اجرا</th><th></th></tr></thead>
     <tbody>
     {{range .D.Scenarios}}
     {{$run := index $.D.LastRun .ID}}
@@ -16,13 +15,13 @@
       <td class="mono">{{.Code}}</td>
       <td>{{.Name}}</td>
       <td>{{if .Active}}<span class="badge ok">فعال</span>{{else}}<span class="badge">غیرفعال</span>{{end}}</td>
-      <td>{{if .SourceID.Valid}}{{index $.D.SourceNames .SourceID.Int64}}{{else}}—{{end}}</td>
+      <td>{{with index $.D.StepCount .Code}}{{fa .}}{{else}}<span class="badge bad">در کد نیست</span>{{end}}</td>
       <td>{{if eq .ScheduleKind "daily"}}روزانه {{fa .ScheduleTime}}{{else if eq .ScheduleKind "monthly_jalali"}}روز {{fa .ScheduleDay}} هر ماه {{fa .ScheduleTime}}{{else}}دستی{{end}}</td>
       <td>{{if $run.ID}}{{jdt $run.StartedAt}} · {{runStatus $run.Status}}{{else}}—{{end}}</td>
-      <td><a href="/admin/scenarios/{{.ID}}">ویرایش</a></td>
+      <td><a href="/admin/scenarios/{{.ID}}">تنظیمات</a></td>
     </tr>
     {{else}}
-    <tr><td colspan="8">هنوز سناریویی ساخته نشده است.</td></tr>
+    <tr><td colspan="8">سناریویی نیست.</td></tr>
     {{end}}
     </tbody>
   </table></div>

@@ -24,6 +24,7 @@ import (
 
 	"htcrm/internal/auth"
 	"htcrm/internal/engine"
+	"htcrm/internal/scenarios"
 	"htcrm/internal/scheduler"
 	"htcrm/internal/sources"
 	"htcrm/internal/store"
@@ -97,16 +98,23 @@ func run(cfg config, log *slog.Logger, cmd string, args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	ex := sources.New(st)
+	defer ex.Close()
+	eng := engine.New(st, ex, tz, log)
+	// Demo scenarios (local fake data) only when HT_DEMO=true, or for demo-setup itself.
+	demo := os.Getenv("HT_DEMO") == "true" || cmd == "demo-setup"
+	eng.Defs = scenarios.Default(demo)
+	// migrate applies the schema and makes the scenarios table follow the scenarios defined in code.
 	migrate := func() error {
 		applied, err := st.Migrate(ctx)
 		for _, a := range applied {
 			log.Info("migration applied", "file", a)
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return eng.SyncDefinitions(ctx)
 	}
-	ex := sources.New(st)
-	defer ex.Close()
-	eng := engine.New(st, ex, tz, log)
 
 	switch cmd {
 	case "migrate":
@@ -210,7 +218,7 @@ func run(cfg config, log *slog.Logger, cmd string, args []string) error {
 		if err := migrate(); err != nil {
 			return err
 		}
-		return demoSetup(ctx, st, log)
+		return demoSetup(ctx, eng, log)
 	}
 	usage()
 	return fmt.Errorf("unknown command %q", cmd)

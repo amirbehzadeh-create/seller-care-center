@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"htcrm/internal/engine"
+	"htcrm/internal/scenarios"
 	"htcrm/internal/store"
 )
 
@@ -62,8 +63,9 @@ func TestRenderAllPages(t *testing.T) {
 		"today": {"Day": day, "IsToday": true, "Capacity": 20, "Done": 3, "Prev": day, "Next": day,
 			"Items": []store.QueueItem{{TaskID: 1, CaseID: 5, SellerID: 1001, SellerName: "x", Phone: "0912", Reasons: "CALL-03", Overdue: true, OverdueSince: day, Pinned: true, ClaimedBy: "y"}}},
 		"case": merge(map[string]any{"Case": &store.Case{ID: 5, SellerID: 1001, Status: "open"}, "ClaimedBy": "علی",
-			"Reasons": []openReason{{Signal: sig, Evidence: engine.ParseEvidence(sig.Evidence), Script: "سلام\nخوبید"}},
-			"Task":    task, "FailReasons": []store.FailReason{{Code: "no_answer", Label: "پاسخ نداد", RetryDays: 1, CountsAttempt: true}},
+			"Reasons": []openReason{{Signal: sig, Evidence: engine.ParseEvidence(sig.Evidence), Script: "سلام\nخوبید",
+				Summary: []scenarios.Line{{Label: "خرج", Value: "۱۲۰ میلیون تومان", Strong: true}, {Label: "x", Value: "y"}}}},
+			"Task": task, "FailReasons": []store.FailReason{{Code: "no_answer", Label: "پاسخ نداد", RetryDays: 1, CountsAttempt: true}},
 			"Tags": []store.OutcomeTag{{Code: "charged", Label: "شارژ"}}, "Days": []dayOption{{Day: day, Label: "شنبه", Room: 0}, {Day: day, Label: "یک", Room: 3}},
 			"MaxAttempts": 3, "Form": callForm{Step: "auto"}}),
 		"seller": merge(nil),
@@ -77,12 +79,14 @@ func TestRenderAllPages(t *testing.T) {
 		"dashboard": {"From": day, "To": day, "Stats": store.TodayStats{}, "Funnels": []store.ScenarioFunnel{{Code: "A", Calls: 3, Success: 1}},
 			"Fails": []store.LabelCount{{Label: "a", Count: 1}}, "Outcomes": []store.LabelCount{}, "Agents": []store.AgentStat{{Name: "a", Calls: 2, Success: 1}},
 			"Daily": []store.DayStat{{Day: day, Success: 2, Failed: 1}}, "MaxDay": 3, "Tags": []store.LabelCount{}, "Suppressed": []store.Signal{sig}},
-		"scenarios": {"Scenarios": []store.Scenario{*sc}, "LastRun": map[int64]store.Run{1: run}, "SourceNames": map[int64]string{1: "demo"}},
-		"scenario": {"S": sc, "Sources": []store.DataSource{src}, "CandidateParams": []string{"a"}, "RecheckParams": []string{"seller_id"},
+		"scenarios": {"Scenarios": []store.Scenario{*sc}, "LastRun": map[int64]store.Run{1: run}, "StepCount": map[string]int{"CALL-03": 3}},
+		"scenario": {"S": sc, "Def": scenarios.Call10(), "Params": []paramView{{Key: "a", Label: "آ", Unit: "ریال", Value: "1"}},
+			"Steps":   []stepView{{N: 1, Name: "a", Role: "r", Source: "demo", SQL: "SELECT 1"}, {N: 2, Name: "b", Role: "r", SourceMissing: true, MissingKeep: true, SQL: "SELECT 2"}},
+			"Recheck": stepView{Name: "c", Role: "r", Source: "demo", SQL: "SELECT 3"}, "TestSteps": "مرحلهٔ ۱: ۲ سلر",
 			"TestKind": "test", "TestCols": []string{"seller_id"}, "TestRows": [][]string{{"1"}}, "TestTotal": 1, "TestMs": int64(5), "TestTruncated": true,
 			"Runs": []store.Run{run}, "Revisions": []store.Revision{{Version: 1, Snapshot: "{}", ChangedAt: now}}},
 		"runs":     {"Runs": []store.Run{run}},
-		"sources":  {"Sources": []store.DataSource{src}, "Edit": &src},
+		"sources":  {"Sources": []store.DataSource{src}, "Edit": &src, "Roles": []roleView{{Key: "demo", Label: "d", Used: "DEMO-08", SourceID: 1}, {Key: "x", Label: "x"}}},
 		"lists":    {"FailReasons": []store.FailReason{{Code: "a", Label: "b"}}, "Tags": []store.OutcomeTag{{Code: "c", Label: "d"}}},
 		"settings": {"Defs": settingDefs, "Values": map[string]string{"max_attempts": "3"}},
 		"users":    {"Users": []store.User{*u}},

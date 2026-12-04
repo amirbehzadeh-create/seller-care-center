@@ -15,22 +15,25 @@ import (
 
 	"htcrm/internal/planner"
 	"htcrm/internal/policy"
+	"htcrm/internal/scenarios"
 	"htcrm/internal/sources"
 	"htcrm/internal/store"
 )
 
 // Engine ties the store, the source executor and the business rules together.
 type Engine struct {
-	St     *store.Store
-	Ex     *sources.Executor
-	TZ     *time.Location
-	Log    *slog.Logger
+	St  *store.Store
+	Ex  *sources.Executor
+	TZ  *time.Location
+	Log *slog.Logger
+	// Defs are the scenarios defined in code (internal/scenarios).
+	Defs   *scenarios.Registry
 	planMu sync.Mutex
 }
 
-// New creates an engine.
+// New creates an engine with the production scenario set (no demo scenarios).
 func New(st *store.Store, ex *sources.Executor, tz *time.Location, log *slog.Logger) *Engine {
-	return &Engine{St: st, Ex: ex, TZ: tz, Log: log}
+	return &Engine{St: st, Ex: ex, TZ: tz, Log: log, Defs: scenarios.Default(false)}
 }
 
 // NowLocal is the current time in the business time zone.
@@ -153,7 +156,8 @@ func (e *Engine) Replan(ctx context.Context) (PlanSummary, error) {
 
 // Params builds the parameter map for a scenario query.
 // Built-ins: :as_of (Tehran "YYYY-MM-DD HH:MM:SS"), :as_of_utc, :list_day / :today (Tehran "YYYY-MM-DD").
-// Scenario parameters (params_json) are added on top and may not override built-ins.
+// Scenario parameters (params_json, falling back to the code definition's defaults) are added on top
+// and may not override built-ins.
 func (e *Engine) Params(sc *store.Scenario, asOf time.Time) (map[string]any, error) {
 	p := map[string]any{}
 	if strings.TrimSpace(sc.ParamsJSON) != "" {
@@ -161,9 +165,16 @@ func (e *Engine) Params(sc *store.Scenario, asOf time.Time) (map[string]any, err
 			return nil, fmt.Errorf("پارامترهای سناریو JSON معتبر نیستند: %w", err)
 		}
 	}
+	if d := e.Defs.Get(sc.Code); d != nil {
+		for k, v := range d.DefaultParams() {
+			if _, set := p[k]; !set {
+				p[k] = v
+			}
+		}
+	}
 	for k, v := range p {
 		switch v.(type) {
-		case string, float64, bool, nil:
+		case string, float64, int64, bool, nil:
 		default:
 			return nil, fmt.Errorf("پارامتر %s باید عدد، متن یا بولین باشد", k)
 		}
@@ -211,10 +222,7 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 	if err != nil {
 		return nil, err
 	}
-	if !sc.SourceID.Valid {
-		return nil, errors.New("برای این سناریو منبع داده انتخاب نشده است")
-	}
-	src, err := e.St.Source(ctx, sc.SourceID.Int64)
+	def, err := e.Def(sc)
 	if err != nil {
 		return nil, err
 	}
@@ -244,14 +252,17 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 	if err != nil {
 		return fail("failed", err)
 	}
-	res, err := e.Ex.Query(ctx, src, sc.CandidateSQL, params, sources.PurposeRun)
+	res, steps, err := e.Collect(ctx, def, params, sources.PurposeRun)
+	if errors.Is(err, ErrTruncated) {
+		if res != nil {
+			run.RowsReturned = len(res.Rows)
+		}
+		return fail("truncated", errors.New(strings.TrimPrefix(err.Error(), ErrTruncated.Error()+": ")))
+	}
 	if err != nil {
 		return fail("failed", err)
 	}
 	run.RowsReturned = len(res.Rows)
-	if res.Truncated {
-		return fail("truncated", fmt.Errorf("خروجی بیش از سقف %d ردیف منبع بود؛ برای جلوگیری از لیست ناقص، هیچ داده‌ای وارد نشد", src.MaxRows))
-	}
 	cc, err := e.Contacts(ctx)
 	if err != nil {
 		return fail("failed", err)
@@ -378,6 +389,9 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 	}
 	run.Status = "success"
 	var notes []string
+	if sn := StepNotes(steps); sn != "" {
+		notes = append(notes, sn)
+	}
 	if gst.Skipped > 0 {
 		notes = append(notes, fmt.Sprintf("%d ردیف بدون seller_id معتبر کنار گذاشته شد", gst.Skipped))
 	}
@@ -417,47 +431,50 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 	return run, nil
 }
 
-// DryRun executes a (possibly unsaved) scenario query and returns the first rows without importing.
-func (e *Engine) DryRun(ctx context.Context, sc *store.Scenario, recheck bool, sellerID int64) (*sources.Result, error) {
-	if !sc.SourceID.Valid {
-		return nil, errors.New("منبع داده انتخاب نشده است")
-	}
-	src, err := e.St.Source(ctx, sc.SourceID.Int64)
+// DryRun runs a scenario's queries with the given (possibly unsaved) settings and returns the rows
+// without importing: all steps merged, or the recheck query for one seller.
+func (e *Engine) DryRun(ctx context.Context, sc *store.Scenario, recheck bool, sellerID int64) (*sources.Result, []StepStat, error) {
+	def, err := e.Def(sc)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	params, err := e.Params(sc, time.Now())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	q := sc.CandidateSQL
 	if recheck {
-		q = sc.RecheckSQL
+		if def.Recheck == nil {
+			return nil, nil, errors.New("این سناریو کوئری بازبینی ندارد")
+		}
+		src, err := e.RoleSource(ctx, def.Recheck.Role)
+		if err != nil {
+			return nil, nil, err
+		}
 		// Use the seller's real detection days for this scenario when there are any; otherwise today.
 		first, last := time.Now(), time.Now()
 		if sc.ID > 0 {
 			if sg, err := e.St.LatestSignal(ctx, sellerID, sc.ID); err == nil {
 				first, last = sg.FirstSeenAt, sg.LastSeenAt
 			} else if !errors.Is(err, store.ErrNotFound) {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		e.AddRecheckParams(params, sellerID, first, last)
+		res, err := e.Ex.Query(ctx, src, def.Recheck.SQL(), params, sources.PurposeTest)
+		return res, nil, err
 	}
-	res, err := e.Ex.Query(ctx, src, q, params, sources.PurposeTest)
+	res, stats, err := e.Collect(ctx, def, params, sources.PurposeTest)
 	if err != nil {
-		return nil, err
+		return res, stats, err
 	}
-	if !recheck {
-		cc, err := e.Contacts(ctx)
-		if err != nil {
-			return res, err
-		}
-		if err := CheckColumns(res.Columns, cc == nil); err != nil {
-			return res, fmt.Errorf("کوئری اجرا شد ولی %w", err)
-		}
+	cc, err := e.Contacts(ctx)
+	if err != nil {
+		return res, stats, err
 	}
-	return res, nil
+	if err := CheckColumns(res.Columns, cc == nil); err != nil {
+		return res, stats, fmt.Errorf("کوئری اجرا شد ولی %w", err)
+	}
+	return res, stats, nil
 }
 
 // ---------- review ----------
@@ -495,13 +512,15 @@ func (e *Engine) Review(ctx context.Context, caseID, userID int64, userName stri
 		if err != nil {
 			return lines, false, err
 		}
-		if strings.TrimSpace(sc.RecheckSQL) == "" || !sc.SourceID.Valid {
+		def := e.Defs.Get(sc.Code)
+		if def == nil || def.Recheck == nil {
 			lines = append(lines, ReviewLine{sg.ScenarioCode, "skipped", "برای این سناریو کوئری بازبینی تعریف نشده است"})
 			continue
 		}
-		src, err := e.St.Source(ctx, sc.SourceID.Int64)
+		src, err := e.RoleSource(ctx, def.Recheck.Role)
 		if err != nil {
-			return lines, false, err
+			lines = append(lines, ReviewLine{sg.ScenarioCode, "error", err.Error()})
+			continue
 		}
 		params, err := e.Params(sc, time.Now())
 		if err != nil {
@@ -509,7 +528,7 @@ func (e *Engine) Review(ctx context.Context, caseID, userID int64, userName stri
 			continue
 		}
 		e.AddRecheckParams(params, sg.SellerID, sg.FirstSeenAt, sg.LastSeenAt)
-		res, err := e.Ex.Query(ctx, src, sc.RecheckSQL, params, sources.PurposeRecheck)
+		res, err := e.Ex.Query(ctx, src, def.Recheck.SQL(), params, sources.PurposeRecheck)
 		if err != nil {
 			lines = append(lines, ReviewLine{sg.ScenarioCode, "error", err.Error()})
 			continue

@@ -1,7 +1,7 @@
 package web
 
 import (
-	"database/sql"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -10,9 +10,10 @@ import (
 	"strings"
 
 	"htcrm/internal/auth"
+	"htcrm/internal/engine"
+	"htcrm/internal/scenarios"
 	"htcrm/internal/scheduler"
 	"htcrm/internal/sources"
-	"htcrm/internal/sqlguard"
 	"htcrm/internal/store"
 )
 
@@ -37,14 +38,13 @@ func (s *Server) scenariosPage(w http.ResponseWriter, r *http.Request) {
 			last[run.ScenarioID] = run
 		}
 	}
-	srcs, _ := s.St.Sources(ctx)
-	names := map[int64]string{}
-	for _, x := range srcs {
-		names[x.ID] = x.Name
+	steps := map[string]int{}
+	for _, d := range s.E.Defs.All() {
+		steps[d.Code] = len(d.Steps)
 	}
 	v.D["Scenarios"] = scs
 	v.D["LastRun"] = last
-	v.D["SourceNames"] = names
+	v.D["StepCount"] = steps
 	s.render(w, "scenarios", v)
 }
 
@@ -78,74 +78,131 @@ func (s *Server) scenarioPriorities(w http.ResponseWriter, r *http.Request) {
 	s.redirectMsg(w, r, "/admin/scenarios", planMsg("اولویت‌ها ذخیره شد", sum), "")
 }
 
+var codeRe = regexp.MustCompile(`^[A-Za-z0-9_-]{2,32}$`)
+
 func (s *Server) scenarioEdit(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	v := s.view(r, w, "ویرایش سناریو", "admin/scenarios")
-	sc := &store.Scenario{Priority: 100, ScheduleKind: "manual", ScheduleTime: "10:00", ScheduleDay: 15, AutoResolveMissing: true, ParamsJSON: "{}"}
-	if id := pathID(r); id > 0 {
-		x, err := s.St.Scenario(ctx, id)
-		if err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		sc = x
-		revs, _ := s.St.ScenarioRevisions(ctx, id)
-		runs, _ := s.St.Runs(ctx, id, 20)
-		v.D["Revisions"] = revs
-		v.D["Runs"] = runs
-	}
-	s.scenarioForm(w, r, v, sc)
-}
-
-func (s *Server) scenarioForm(w http.ResponseWriter, r *http.Request, v *View, sc *store.Scenario) {
-	srcs, err := s.St.Sources(r.Context())
+	v := s.view(r, w, "تنظیمات سناریو", "admin/scenarios")
+	sc, err := s.St.Scenario(ctx, pathID(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.scenarioHistory(ctx, v, sc.ID)
+	s.scenarioForm(w, r, v, sc)
+}
+
+func (s *Server) scenarioHistory(ctx context.Context, v *View, id int64) {
+	revs, _ := s.St.ScenarioRevisions(ctx, id)
+	runs, _ := s.St.Runs(ctx, id, 20)
+	v.D["Revisions"] = revs
+	v.D["Runs"] = runs
+}
+
+// paramView is one threshold input on the scenario page.
+type paramView struct {
+	Key, Label, Unit, Value string
+}
+
+// stepView is one (read-only) query of the scenario page.
+type stepView struct {
+	N                          int
+	Name, Role, Source, SQL    string
+	KeepText                   string
+	MissingKeep, SourceMissing bool
+}
+
+func (s *Server) scenarioForm(w http.ResponseWriter, r *http.Request, v *View, sc *store.Scenario) {
 	v.D["S"] = sc
-	v.D["Sources"] = srcs
-	v.D["CandidateParams"] = sqlguard.Names(sc.CandidateSQL)
-	v.D["RecheckParams"] = sqlguard.Names(sc.RecheckSQL)
+	def := s.E.Defs.Get(sc.Code)
+	v.D["Def"] = def
+	if def != nil {
+		cur := map[string]any{}
+		_ = json.Unmarshal([]byte(sc.ParamsJSON), &cur)
+		var ps []paramView
+		for _, p := range def.Params {
+			val, ok := cur[p.Key]
+			if !ok {
+				val = p.Default
+			}
+			ps = append(ps, paramView{Key: p.Key, Label: p.Label, Unit: p.Unit, Value: plainNum(val)})
+		}
+		v.D["Params"] = ps
+		roles, _ := s.E.RoleSources(r.Context())
+		srcs, _ := s.St.Sources(r.Context())
+		names := map[int64]string{}
+		for _, x := range srcs {
+			names[x.ID] = x.Name
+		}
+		mk := func(n int, st scenarios.Step) stepView {
+			sv := stepView{N: n, Name: st.Name, Role: scenarios.RoleLabel(st.Role), SQL: strings.TrimSpace(st.SQL()), KeepText: st.KeepText,
+				MissingKeep: st.Missing == scenarios.MissingKeep}
+			if id := roles[st.Role]; id > 0 && names[id] != "" {
+				sv.Source = names[id]
+			} else {
+				sv.SourceMissing = true
+			}
+			return sv
+		}
+		var steps []stepView
+		for i, st := range def.Steps {
+			steps = append(steps, mk(i+1, st))
+		}
+		v.D["Steps"] = steps
+		if def.Recheck != nil {
+			rv := mk(0, *def.Recheck)
+			v.D["Recheck"] = rv
+		}
+	}
 	s.render(w, "scenario", v)
 }
 
-var codeRe = regexp.MustCompile(`^[A-Za-z0-9_-]{2,32}$`)
+// plainNum renders a parameter value for an input (no exponent, latin digits).
+func plainNum(v any) string {
+	switch x := v.(type) {
+	case float64:
+		return strconv.FormatFloat(x, 'f', -1, 64)
+	case int64:
+		return strconv.FormatInt(x, 10)
+	case string:
+		return x
+	}
+	return fmt.Sprint(v)
+}
 
+// scenarioFromForm applies the editable settings of the form onto the stored scenario. Code, name,
+// description and queries come from code and cannot be changed here.
 func (s *Server) scenarioFromForm(r *http.Request) (*store.Scenario, error) {
-	sc := &store.Scenario{
-		ID:                 int64(formInt(r, "id", 0)),
-		Code:               strings.TrimSpace(r.FormValue("code")),
-		Name:               strings.TrimSpace(r.FormValue("name")),
-		Description:        strings.TrimSpace(r.FormValue("description")),
-		Priority:           formInt(r, "priority", 100),
-		Active:             r.FormValue("active") == "1",
-		CandidateSQL:       strings.TrimSpace(r.FormValue("candidate_sql")),
-		RecheckSQL:         strings.TrimSpace(r.FormValue("recheck_sql")),
-		ParamsJSON:         strings.TrimSpace(r.FormValue("params_json")),
-		ScheduleKind:       r.FormValue("schedule_kind"),
-		ScheduleTime:       strings.TrimSpace(latinDigits(r.FormValue("schedule_time"))),
-		ScheduleDay:        formInt(r, "schedule_day", 15),
-		CallScript:         strings.TrimSpace(r.FormValue("call_script")),
-		SignalTTLDays:      formInt(r, "signal_ttl_days", 0),
-		AutoResolveMissing: r.FormValue("auto_resolve_missing") == "1",
+	sc, err := s.St.Scenario(r.Context(), int64(formInt(r, "id", 0)))
+	if err != nil {
+		return nil, err
 	}
-	if src := formInt(r, "source_id", 0); src > 0 {
-		sc.SourceID = sql.NullInt64{Int64: int64(src), Valid: true}
-	}
-	if sc.ParamsJSON == "" {
-		sc.ParamsJSON = "{}"
+	sc.Priority = formInt(r, "priority", sc.Priority)
+	sc.Active = r.FormValue("active") == "1"
+	sc.ScheduleKind = r.FormValue("schedule_kind")
+	sc.ScheduleTime = strings.TrimSpace(latinDigits(r.FormValue("schedule_time")))
+	sc.ScheduleDay = formInt(r, "schedule_day", 15)
+	sc.CallScript = strings.TrimSpace(r.FormValue("call_script"))
+	sc.SignalTTLDays = formInt(r, "signal_ttl_days", 0)
+	sc.AutoResolveMissing = r.FormValue("auto_resolve_missing") == "1"
+	if def := s.E.Defs.Get(sc.Code); def != nil {
+		p := map[string]any{}
+		for _, d := range def.Params {
+			raw := strings.TrimSpace(strings.ReplaceAll(latinDigits(r.FormValue("param_"+d.Key)), "٫", "."))
+			raw = strings.ReplaceAll(strings.ReplaceAll(raw, ",", ""), "٬", "")
+			f, err := strconv.ParseFloat(raw, 64)
+			if err != nil {
+				return sc, fmt.Errorf("«%s» باید عدد باشد", d.Label)
+			}
+			p[d.Key] = f
+		}
+		b, _ := json.Marshal(p)
+		sc.ParamsJSON = string(b)
 	}
 	return sc, nil
 }
 
 func validateScenario(sc *store.Scenario) error {
-	if !codeRe.MatchString(sc.Code) {
-		return fmt.Errorf("کد سناریو باید ۲ تا ۳۲ حرف لاتین، عدد، - یا _ باشد")
-	}
-	if sc.Name == "" {
-		return fmt.Errorf("نام سناریو را بنویسید")
-	}
 	switch sc.ScheduleKind {
 	case "manual", "daily", "monthly_jalali":
 	default:
@@ -160,62 +217,40 @@ func validateScenario(sc *store.Scenario) error {
 	if sc.SignalTTLDays < 0 {
 		return fmt.Errorf("مهلت دلیل نمی‌تواند منفی باشد")
 	}
-	var m map[string]any
-	if err := json.Unmarshal([]byte(sc.ParamsJSON), &m); err != nil {
-		return fmt.Errorf("پارامترها JSON معتبر نیستند (نمونه: {\"min_balance\": 1000000})")
-	}
-	if sc.CandidateSQL == "" {
-		return fmt.Errorf("کوئری ساخت لیست الزامی است")
-	}
-	if err := sqlguard.Validate(sc.CandidateSQL); err != nil {
-		return fmt.Errorf("کوئری ساخت لیست: %w", err)
-	}
-	if sc.RecheckSQL != "" {
-		if err := sqlguard.Validate(sc.RecheckSQL); err != nil {
-			return fmt.Errorf("کوئری بازبینی: %w", err)
-		}
-		hasSeller := false
-		for _, n := range sqlguard.Names(sc.RecheckSQL) {
-			if n == "seller_id" {
-				hasSeller = true
-			}
-		}
-		if !hasSeller {
-			return fmt.Errorf("کوئری بازبینی باید پارامتر :seller_id داشته باشد")
-		}
-	}
-	if sc.Active && !sc.SourceID.Valid {
-		return fmt.Errorf("سناریوی فعال باید منبع داده داشته باشد")
-	}
 	return nil
 }
 
 func (s *Server) scenarioSave(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	sc, _ := s.scenarioFromForm(r)
-	action := r.FormValue("action")
-	v := s.view(r, w, "ویرایش سناریو", "admin/scenarios")
-	if sc.ID > 0 {
-		revs, _ := s.St.ScenarioRevisions(ctx, sc.ID)
-		runs, _ := s.St.Runs(ctx, sc.ID, 20)
-		v.D["Revisions"] = revs
-		v.D["Runs"] = runs
+	v := s.view(r, w, "تنظیمات سناریو", "admin/scenarios")
+	sc, err := s.scenarioFromForm(r)
+	if sc == nil {
+		s.fail(w, r, err)
+		return
 	}
-	if err := validateScenario(sc); err != nil {
+	s.scenarioHistory(ctx, v, sc.ID)
+	if err == nil {
+		err = validateScenario(sc)
+	}
+	if err == nil && sc.Active && s.E.Defs.Get(sc.Code) == nil {
+		err = fmt.Errorf("سناریوی %s در کد تعریف نشده است و نمی‌تواند فعال شود", sc.Code)
+	}
+	if err != nil {
 		v.Err = err.Error()
 		s.scenarioForm(w, r, v, sc)
 		return
 	}
+	action := r.FormValue("action")
 	switch action {
 	case "test", "test_recheck":
 		recheck := action == "test_recheck"
 		sellerID := int64(formInt(r, "test_seller_id", 0))
-		if recheck && (sc.RecheckSQL == "" || sellerID <= 0) {
-			v.Err = "برای تست بازبینی، کوئری بازبینی و یک seller_id نمونه لازم است"
+		if recheck && sellerID <= 0 {
+			v.Err = "برای تست بازبینی یک seller_id نمونه بنویسید"
 			s.scenarioForm(w, r, v, sc)
 			return
 		}
-		res, err := s.E.DryRun(ctx, sc, recheck, sellerID)
+		res, stats, err := s.E.DryRun(ctx, sc, recheck, sellerID)
 		if err != nil {
 			v.Err = err.Error()
 		}
@@ -230,18 +265,13 @@ func (s *Server) scenarioSave(w http.ResponseWriter, r *http.Request) {
 			v.D["TestTruncated"] = res.Truncated
 			v.D["TestMs"] = res.Duration.Milliseconds()
 		}
+		v.D["TestSteps"] = engine.StepNotes(stats)
 		v.D["TestKind"] = action
 		s.scenarioForm(w, r, v, sc)
 		return
 	}
 	snap, _ := json.Marshal(sc)
-	id, err := s.St.SaveScenario(ctx, *sc, userOf(r).ID, string(snap))
-	if err != nil {
-		if strings.Contains(err.Error(), "Duplicate") {
-			v.Err = "این کد سناریو قبلاً استفاده شده است"
-			s.scenarioForm(w, r, v, sc)
-			return
-		}
+	if _, err := s.St.SaveScenario(ctx, *sc, userOf(r).ID, string(snap)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -249,7 +279,7 @@ func (s *Server) scenarioSave(w http.ResponseWriter, r *http.Request) {
 	if _, err := s.E.Replan(ctx); err != nil {
 		s.Log.Error("replan after scenario save", "err", err)
 	}
-	s.redirectMsg(w, r, fmt.Sprintf("/admin/scenarios/%d", id), "سناریو ذخیره شد", "")
+	s.redirectMsg(w, r, fmt.Sprintf("/admin/scenarios/%d", sc.ID), "تنظیمات سناریو ذخیره شد", "")
 }
 
 func (s *Server) scenarioRun(w http.ResponseWriter, r *http.Request) {
@@ -286,6 +316,7 @@ func (s *Server) sourcesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.D["Sources"] = srcs
+	v.D["Roles"] = s.roleViews(r.Context())
 	if id := formInt(r, "edit", 0); id > 0 {
 		for i := range srcs {
 			if srcs[i].ID == int64(id) {
@@ -297,6 +328,51 @@ func (s *Server) sourcesPage(w http.ResponseWriter, r *http.Request) {
 		v.D["Edit"] = &store.DataSource{Kind: "mysql", TimeoutSec: 60, MaxRows: 20000, MinIntervalSec: 300, RecheckPerMinute: 20, Active: true}
 	}
 	s.render(w, "sources", v)
+}
+
+// roleView is one source-role selector on the sources page.
+type roleView struct {
+	Key, Label, Used string
+	SourceID         int64
+}
+
+// roleViews lists the roles the registered scenarios use (demo role only in demo mode).
+func (s *Server) roleViews(ctx context.Context) []roleView {
+	cur, _ := s.E.RoleSources(ctx)
+	used := map[string][]string{}
+	for _, d := range s.E.Defs.All() {
+		for _, r := range d.Roles() {
+			used[r] = append(used[r], d.Code)
+		}
+	}
+	var out []roleView
+	for _, r := range scenarios.RoleNames {
+		if len(used[r.Key]) == 0 && cur[r.Key] == 0 {
+			continue
+		}
+		out = append(out, roleView{Key: r.Key, Label: r.Label, Used: strings.Join(used[r.Key], "، "), SourceID: cur[r.Key]})
+	}
+	return out
+}
+
+func (s *Server) sourceRoles(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var changes []string
+	for _, rv := range s.roleViews(ctx) {
+		id := int64(formInt(r, "role_"+rv.Key, 0))
+		if id == rv.SourceID {
+			continue
+		}
+		if err := s.E.SetRoleSource(ctx, rv.Key, id); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		changes = append(changes, fmt.Sprintf("%s=%d", rv.Key, id))
+	}
+	if len(changes) > 0 {
+		s.St.Audit(ctx, nil, userOf(r).ID, "source.roles", "settings", "scenario_source", strings.Join(changes, " "))
+	}
+	s.redirectMsg(w, r, "/admin/sources", "منبع نقش‌ها ذخیره شد", "")
 }
 
 func (s *Server) sourceSave(w http.ResponseWriter, r *http.Request) {

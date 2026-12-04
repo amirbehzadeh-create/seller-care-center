@@ -3,11 +3,10 @@ package engine
 import (
 	"os"
 	"path/filepath"
-	"regexp"
-	"strings"
 	"testing"
 	"time"
 
+	"htcrm/internal/scenarios"
 	"htcrm/internal/sqlguard"
 	"htcrm/internal/store"
 )
@@ -33,7 +32,8 @@ func TestRecheckParamsUseTehranDays(t *testing.T) {
 	}
 }
 
-// Every ready-made query in docs/queries must pass the guard and need only built-in parameters.
+// The contact query in docs/queries passes the guard and needs only the parameters the panel fills.
+// (Scenario queries are tested in internal/scenarios.)
 func TestDocQueriesValidate(t *testing.T) {
 	files, _ := filepath.Glob("../../docs/queries/*.sql")
 	if len(files) == 0 {
@@ -50,24 +50,26 @@ func TestDocQueriesValidate(t *testing.T) {
 			t.Errorf("%s: %v", f, err)
 			continue
 		}
-		// A "-- params: {...}" line in the file holds the scenario parameters to paste into the panel.
-		sc := &store.Scenario{}
-		if m := regexp.MustCompile(`(?m)^-- params: (\{.*\})\s*$`).FindStringSubmatch(string(body)); m != nil {
-			sc.ParamsJSON = m[1]
-		}
-		p, err := e.Params(sc, time.Now())
+		p, err := e.Params(&store.Scenario{}, time.Now())
 		if err != nil {
-			t.Errorf("%s: params: %v", f, err)
-			continue
+			t.Fatal(err)
 		}
-		if strings.Contains(filepath.Base(f), "recheck") {
-			e.AddRecheckParams(p, 1, time.Now(), time.Now())
-		}
-		if filepath.Base(f) == "contacts.sql" {
-			p["seller_ids"] = []int64{1, 2}
-		}
+		p["seller_ids"] = []int64{1, 2}
 		if _, _, err := sqlguard.Bind(string(body), p); err != nil {
 			t.Errorf("%s: %v", f, err)
 		}
+	}
+}
+
+// A scenario defined in code supplies its default thresholds; saved settings win.
+func TestParamsUseDefinitionDefaults(t *testing.T) {
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	e := &Engine{TZ: tz, Defs: scenarios.Default(false)}
+	p, err := e.Params(&store.Scenario{Code: "CALL-10", ParamsJSON: `{"min_balance": 5000000}`}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p["quiet_days"] != int64(7) || p["min_balance"] != int64(5000000) {
+		t.Errorf("params = %v", p)
 	}
 }

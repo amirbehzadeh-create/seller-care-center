@@ -37,6 +37,9 @@ const (
 	// No min interval between batches (they are one logical read) and it does not reset the
 	// source's run timer; the one-query-at-a-time rule, timeout and row cap still apply.
 	PurposeContacts = "contacts"
+	// PurposeStep is a later step of a multi-step scenario (a filter on the sellers the first step
+	// found, usually on another server). Like contacts: no min interval, no run-timer reset.
+	PurposeStep = "step"
 )
 
 // Result of a query.
@@ -231,7 +234,7 @@ func (e *Executor) Query(ctx context.Context, src *store.DataSource, query strin
 	}
 	defer func() { <-p.sem }()
 
-	if purpose != PurposeRecheck && purpose != PurposeContacts {
+	if purpose != PurposeRecheck && purpose != PurposeContacts && purpose != PurposeStep {
 		_ = e.store.TouchSource(ctx, src.ID)
 	}
 

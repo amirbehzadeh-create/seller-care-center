@@ -14,6 +14,7 @@ import (
 	"htcrm/internal/jalali"
 	"htcrm/internal/planner"
 	"htcrm/internal/policy"
+	"htcrm/internal/scenarios"
 	"htcrm/internal/store"
 )
 
@@ -71,6 +72,7 @@ func (s *Server) todayPage(w http.ResponseWriter, r *http.Request) {
 type openReason struct {
 	Signal   store.Signal
 	Evidence engine.Evidence
+	Summary  []scenarios.Line
 	Script   string
 }
 
@@ -146,7 +148,8 @@ func (s *Server) renderCase(w http.ResponseWriter, r *http.Request, form callFor
 			s.fail(w, r, err)
 			return
 		}
-		reasons = append(reasons, openReason{Signal: sg, Evidence: engine.ParseEvidence(sg.Evidence), Script: sc.CallScript})
+		ev := engine.ParseEvidence(sg.Evidence)
+		reasons = append(reasons, openReason{Signal: sg, Evidence: ev, Summary: s.E.Summarize(sg.ScenarioCode, ev), Script: sc.CallScript})
 	}
 	task, _ := s.St.PendingTask(ctx, c.ID)
 	frs, err := s.St.FailReasons(ctx, true)

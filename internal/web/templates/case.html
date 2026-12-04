@@ -34,8 +34,9 @@
     <h3><span class="mono">{{.Signal.ScenarioCode}}</span> {{.Signal.ScenarioName}}</h3>
     <p class="muted">اولین شناسایی {{jdt .Signal.FirstSeenAt}} · آخرین شناسایی {{jdt .Signal.LastSeenAt}}{{if .Signal.LastReviewAt.Valid}} · آخرین بازبینی {{jdt .Signal.LastReviewAt.Time}}{{end}}</p>
     {{with .Signal.Note}}<p class="note">{{.}}</p>{{end}}
+    {{with .Summary}}<dl class="facts">{{range .}}<dt>{{.Label}}</dt><dd>{{if .Strong}}<b>{{.Value}}</b>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl>{{end}}
     {{if .Script}}<div class="script"><b>متن تماس:</b><br>{{nl .Script}}</div>{{end}}
-    <details><summary>شواهد</summary>{{template "evidence" .Evidence}}</details>
+    <details><summary>جزئیات (ستون‌های خام کوئری)</summary>{{template "evidence" .Evidence}}</details>
   </article>
   {{else}}
   <p>دلیل بازی نمانده است.</p>

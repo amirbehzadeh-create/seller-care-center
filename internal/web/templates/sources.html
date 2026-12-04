@@ -12,6 +12,23 @@
   {{else}}<tr><td colspan="11">منبعی تعریف نشده است.</td></tr>{{end}}</tbody>
 </table></div>
 
+<section class="card">
+  <h2>منبع هر نقش</h2>
+  <p class="muted">هر مرحلهٔ سناریوها نوع دیتابیسی را که لازم دارد با یک «نقش» می‌گوید؛ اینجا مشخص کنید کدام منبع آن نقش را بازی می‌کند.</p>
+  <form method="post" action="/admin/sources/roles" class="grid">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    {{range .D.Roles}}
+    <label>{{.Label}} {{with .Used}}<span class="muted">(سناریوها: {{.}})</span>{{end}}
+      <select name="role_{{.Key}}">
+        <option value="0">—</option>
+        {{$cur := .SourceID}}{{range $.D.Sources}}<option value="{{.ID}}" {{if eq $cur .ID}}selected{{end}}>{{.Name}}{{if not .Active}} (متوقف){{end}}</option>{{end}}
+      </select>
+    </label>
+    {{end}}
+    <div class="row full"><button class="primary">ذخیرهٔ منبع نقش‌ها</button></div>
+  </form>
+</section>
+
 {{$e := .D.Edit}}
 <section class="card">
   <h2>{{if $e.ID}}ویرایش {{$e.Name}}{{else}}منبع جدید{{end}}</h2>
