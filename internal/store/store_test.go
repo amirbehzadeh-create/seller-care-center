@@ -25,9 +25,10 @@ func TestSplitMigrations(t *testing.T) {
 		}
 		total += len(stmts)
 	}
-	// 001: 17 CREATE TABLE; 002: 4 INSERT; 003: ALTER, UPDATE, ALTER; 004: UPDATE; 005: ALTER, CREATE.
-	if total != 28 {
-		t.Fatalf("expected 28 statements, got %d", total)
+	// 001: 17 CREATE TABLE; 002: 4 INSERT; 003: ALTER, UPDATE, ALTER; 004: UPDATE; 005: ALTER, CREATE;
+	// 006: ALTER, UPDATE.
+	if total != 30 {
+		t.Fatalf("expected 30 statements, got %d", total)
 	}
 }
 

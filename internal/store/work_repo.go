@@ -253,9 +253,11 @@ func ActiveSignalsNotSeen(ctx context.Context, tx *sql.Tx, scenarioID, runID int
 	return out, rows.Err()
 }
 
-// ActiveSignalsOlderThan lists open/suppressed signals of a scenario first seen before cutoff.
+// ActiveSignalsOlderThan lists open/suppressed signals of a scenario last seen before cutoff: the
+// deadline restarts each time a run finds the seller again (rule confirmed 2026-12-04), so a reason
+// that is still true never expires while its case waits; the case keeps its own creation time.
 func (s *Store) ActiveSignalsOlderThan(ctx context.Context, scenarioID int64, cutoff time.Time) ([]staleSignal, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id, case_id FROM signals WHERE scenario_id=? AND open_key IS NOT NULL AND first_seen_at < ?`,
+	rows, err := s.DB.QueryContext(ctx, `SELECT id, case_id FROM signals WHERE scenario_id=? AND open_key IS NOT NULL AND last_seen_at < ?`,
 		scenarioID, cutoff.UTC())
 	if err != nil {
 		return nil, err
@@ -529,8 +531,8 @@ func scanTask(r interface{ Scan(...any) error }) (*Task, error) {
 }
 
 func InsertTask(ctx context.Context, tx *sql.Tx, caseID int64, attempt int, pinned bool, pinDate, notBefore time.Time) (int64, error) {
-	res, err := tx.ExecContext(ctx, `INSERT INTO call_tasks (case_id, attempt_no, status, planned_date, pinned, not_before, created_at, pending_key)
-		VALUES (?,?, 'pending', ?, ?, ?, ?, ?)`, caseID, attempt, nullDate(pinDate), pinned, nullDate(notBefore), Now(), caseID)
+	res, err := tx.ExecContext(ctx, `INSERT INTO call_tasks (case_id, attempt_no, status, planned_date, first_planned_date, pinned, not_before, created_at, pending_key)
+		VALUES (?,?, 'pending', ?, ?, ?, ?, ?, ?)`, caseID, attempt, nullDate(pinDate), nullDate(pinDate), pinned, nullDate(notBefore), Now(), caseID)
 	if err != nil {
 		return 0, err
 	}
@@ -552,13 +554,15 @@ func MarkTaskDone(ctx context.Context, tx *sql.Tx, taskID int64) error {
 
 // RepinTask moves a pending task to a fixed day (manual reschedule).
 func RepinTask(ctx context.Context, tx *sql.Tx, taskID int64, day time.Time) error {
-	_, err := tx.ExecContext(ctx, `UPDATE call_tasks SET pinned=1, planned_date=?, not_before=NULL WHERE id=? AND status='pending'`, DateStr(day), taskID)
+	_, err := tx.ExecContext(ctx, `UPDATE call_tasks SET pinned=1, planned_date=?, first_planned_date=COALESCE(first_planned_date, ?), not_before=NULL
+		WHERE id=? AND status='pending'`, DateStr(day), DateStr(day), taskID)
 	return err
 }
 
 // Rollover marks every pending task whose planned day has passed as overdue and returns it to the queue.
+// Its original due time is the first day it was ever planned for, even if a replan moved it later.
 func Rollover(ctx context.Context, q querier, today time.Time) (int64, error) {
-	res, err := q.ExecContext(ctx, `UPDATE call_tasks SET overdue=1, overdue_since=COALESCE(overdue_since, planned_date),
+	res, err := q.ExecContext(ctx, `UPDATE call_tasks SET overdue=1, overdue_since=COALESCE(overdue_since, first_planned_date, planned_date),
 		overdue_count=overdue_count+1, pinned=0, planned_date=NULL
 		WHERE status='pending' AND planned_date IS NOT NULL AND planned_date < ?`, DateStr(today))
 	if err != nil {
@@ -601,7 +605,8 @@ func PlanRows(ctx context.Context, q querier) ([]PlanRow, error) {
 
 // SetTaskPlan writes the planner's decision for one task.
 func SetTaskPlan(ctx context.Context, q querier, taskID int64, day time.Time, pinned bool) error {
-	_, err := q.ExecContext(ctx, `UPDATE call_tasks SET planned_date=?, pinned=? WHERE id=? AND status='pending'`, nullDate(day), pinned, taskID)
+	_, err := q.ExecContext(ctx, `UPDATE call_tasks SET planned_date=?, first_planned_date=COALESCE(first_planned_date, ?), pinned=?
+		WHERE id=? AND status='pending'`, nullDate(day), nullDate(day), pinned, taskID)
 	return err
 }
 
@@ -612,14 +617,33 @@ func PinnedCount(ctx context.Context, q querier, day time.Time) (int, error) {
 	return n, err
 }
 
-// CasesHandledOnDay counts distinct cases called on a day that no longer have a pending task.
-// Capacity is per seller/case, not per attempt: a case called twice in a day counts once, and a
-// case with a new pending task is counted when that task is planned.
+// CasesHandledOnDay counts distinct cases actually called on a day, whatever the outcome.
+// Capacity is per seller/case, not per attempt: a case called twice in a day counts once, and a case
+// whose call failed and got a next task still used that day's capacity (rule confirmed 2026-12-04).
+// A pending task of such a case planned for the same day costs nothing more (see CalledOnDay).
 func CasesHandledOnDay(ctx context.Context, q querier, day time.Time) (int, error) {
 	var n int
-	err := q.QueryRowContext(ctx, `SELECT COUNT(DISTINCT c.case_id) FROM calls c WHERE c.call_day=?
-		AND NOT EXISTS (SELECT 1 FROM call_tasks t WHERE t.case_id=c.case_id AND t.status='pending')`, DateStr(day)).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT COUNT(DISTINCT c.case_id) FROM calls c WHERE c.call_day=?`, DateStr(day)).Scan(&n)
 	return n, err
+}
+
+// TasksCalledOnDay returns the pending tasks whose case was already called on the day.
+func TasksCalledOnDay(ctx context.Context, q querier, day time.Time) (map[int64]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT t.id FROM call_tasks t WHERE t.status='pending'
+		AND EXISTS (SELECT 1 FROM calls c WHERE c.case_id=t.case_id AND c.call_day=?)`, DateStr(day))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 // CallsOnDay counts call attempts made on a calendar day.

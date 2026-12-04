@@ -20,6 +20,7 @@ import (
 	"htcrm/internal/engine"
 	"htcrm/internal/jalali"
 	"htcrm/internal/planner"
+	"htcrm/internal/scheduler"
 	"htcrm/internal/store"
 )
 
@@ -246,6 +247,14 @@ func (s *Server) view(r *http.Request, w http.ResponseWriter, title, nav string)
 			v.Err = string(b)
 		}
 		http.SetCookie(w, &http.Cookie{Name: "ht_err", Value: "", Path: "/", MaxAge: -1})
+	}
+	// Admins see a warning on every page while a monthly scenario has missed its run.
+	if v.User != nil && v.User.Role == store.RoleAdmin {
+		if missed, err := scheduler.MissedMonthly(r.Context(), s.St, time.Now().In(s.E.TZ)); err == nil && len(missed) > 0 {
+			v.D["MissedRuns"] = missed
+		} else if err != nil {
+			s.Log.Warn("missed runs check", "err", err)
+		}
 	}
 	return v
 }

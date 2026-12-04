@@ -195,3 +195,69 @@ func MinIntervalLeft(src *store.DataSource, now time.Time) time.Duration {
 	}
 	return wait
 }
+
+// Missed is a monthly run that has not succeeded since its scheduled time.
+type Missed struct {
+	ScenarioID int64
+	Code, Name string
+	Slot       time.Time // the scheduled run time that was missed
+}
+
+// missedGrace is how long after the scheduled time a monthly run may still be retrying
+// (3 attempts, 30 minutes apart) before it is reported as missed.
+const missedGrace = 3 * time.Hour
+
+// MonthlySlot returns the scheduled time of a monthly_jalali scenario in the Jalali month of t:
+// day scheduleDay at h:m, or the month's last day when the month is shorter.
+func MonthlySlot(t time.Time, scheduleDay, h, m int) time.Time {
+	jy, jm, _ := jalali.FromTime(t)
+	ny, nm := jy, jm+1
+	if nm > 12 {
+		ny, nm = jy+1, 1
+	}
+	last := jalali.ToTime(ny, nm, 1).AddDate(0, 0, -1)
+	_, _, lastDay := jalali.FromTime(last)
+	d := scheduleDay
+	if d > lastDay {
+		d = lastDay
+	}
+	g := jalali.ToTime(jy, jm, d)
+	return time.Date(g.Year(), g.Month(), g.Day(), h, m, 0, 0, t.Location())
+}
+
+// MissedMonthly lists active monthly scenarios with no successful run since their last scheduled
+// time (more than missedGrace ago). There is no automatic catch-up: the admin decides to run it
+// by hand (decision 2026-12-04); the panel shows a warning until a run succeeds.
+func MissedMonthly(ctx context.Context, st *store.Store, now time.Time) ([]Missed, error) {
+	scs, err := st.Scenarios(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []Missed
+	for _, sc := range scs {
+		if !sc.Active || sc.ScheduleKind != "monthly_jalali" {
+			continue
+		}
+		h, m, err := ParseHHMM(sc.ScheduleTime)
+		if err != nil {
+			continue
+		}
+		slot := MonthlySlot(now, sc.ScheduleDay, h, m)
+		if slot.After(now) {
+			// This month's run is still ahead: check last month's.
+			_, _, d := jalali.FromTime(now)
+			slot = MonthlySlot(now.AddDate(0, 0, -d), sc.ScheduleDay, h, m)
+		}
+		if now.Sub(slot) < missedGrace {
+			continue
+		}
+		done, err := st.DoneRunsSince(ctx, sc.ID, slot)
+		if err != nil {
+			return nil, err
+		}
+		if done == 0 {
+			out = append(out, Missed{ScenarioID: sc.ID, Code: sc.Code, Name: sc.Name, Slot: slot})
+		}
+	}
+	return out, nil
+}

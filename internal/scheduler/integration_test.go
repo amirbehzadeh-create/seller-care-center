@@ -147,3 +147,49 @@ func resetTestDB(t *testing.T, db *sql.DB) {
 		}
 	}
 }
+
+// A monthly scenario with no successful run since its slot (plus grace) is reported until one succeeds.
+func TestIntegrationMissedMonthly(t *testing.T) {
+	dsn := os.Getenv("HT_TEST_DSN")
+	if dsn == "" {
+		t.Skip("HT_TEST_DSN not set")
+	}
+	if !regexp.MustCompile(`/[^/?]*test[^/?]*(\?|$)`).MatchString(dsn) {
+		t.Fatal("refusing to run: database name in HT_TEST_DSN must contain 'test'")
+	}
+	ctx := context.Background()
+	st, err := store.Open(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.DB.Close()
+	resetTestDB(t, st.DB)
+	if _, err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	id, err := st.SaveScenario(ctx, store.Scenario{Code: "MO-1", Name: "ماهانه", Priority: 10, Active: true, ParamsJSON: "{}",
+		ScheduleKind: "monthly_jalali", ScheduleTime: "10:00", ScheduleDay: 15}, 0, "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	slot := time.Date(2026, 12, 6, 10, 0, 0, 0, tz) // 15 Azar 1405
+	check := func(now time.Time, want int) {
+		t.Helper()
+		m, err := MissedMonthly(ctx, st, now)
+		if err != nil || len(m) != want {
+			t.Fatalf("MissedMonthly(%v) = %+v, %v; want %d", now, m, err, want)
+		}
+		if want == 1 && !m[0].Slot.Equal(slot) {
+			t.Fatalf("slot = %v", m[0].Slot)
+		}
+	}
+	check(slot.Add(time.Hour), 0)    // still within the retry window
+	check(slot.Add(4*time.Hour), 1)  // missed
+	check(slot.AddDate(0, 0, 20), 1) // next month, before its own day: last month's miss stays
+	if _, err := st.DB.Exec(`INSERT INTO runs (scenario_id, scenario_version, trigger_kind, status, as_of, started_at)
+		VALUES (?, 1, 'manual', 'success', ?, ?)`, id, slot.UTC(), slot.Add(26*time.Hour).UTC()); err != nil {
+		t.Fatal(err)
+	}
+	check(slot.AddDate(0, 0, 2), 0) // a manual run after the slot clears it
+}

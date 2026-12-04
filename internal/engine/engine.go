@@ -109,12 +109,16 @@ func (e *Engine) Replan(ctx context.Context) (PlanSummary, error) {
 	if err != nil {
 		return sum, err
 	}
+	calledToday, err := store.TasksCalledOnDay(ctx, e.St.DB, today)
+	if err != nil {
+		return sum, err
+	}
 	tasks := make([]planner.Task, 0, len(rows))
 	byID := map[int64]store.PlanRow{}
 	for _, r := range rows {
 		byID[r.TaskID] = r
 		t := planner.Task{ID: r.TaskID, Priority: r.Priority, CaseCreated: r.CaseCreated, Overdue: r.Overdue,
-			OverdueSince: r.OverdueSince, NotBefore: r.NotBefore}
+			OverdueSince: r.OverdueSince, NotBefore: r.NotBefore, CalledToday: calledToday[r.TaskID]}
 		if r.Pinned && !r.PlannedDate.IsZero() {
 			t.Pinned, t.PinnedDate = true, r.PlannedDate
 		}

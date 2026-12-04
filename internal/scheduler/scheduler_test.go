@@ -68,3 +68,17 @@ func TestMinIntervalLeft(t *testing.T) {
 		t.Fatal("rested source must be ready")
 	}
 }
+
+func TestMonthlySlot(t *testing.T) {
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	// 13 Azar 1405 = 2026-12-04; day 15 of Azar = 2026-12-06.
+	got := MonthlySlot(time.Date(2026, 12, 4, 12, 0, 0, 0, tz), 15, 10, 0)
+	if want := time.Date(2026, 12, 6, 10, 0, 0, 0, tz); !got.Equal(want) {
+		t.Fatalf("slot = %v, want %v", got, want)
+	}
+	// Day 31 in Azar (30 days) falls on its last day, 30 Azar = 2026-12-21.
+	got = MonthlySlot(time.Date(2026, 12, 4, 12, 0, 0, 0, tz), 31, 10, 0)
+	if want := time.Date(2026, 12, 21, 10, 0, 0, 0, tz); !got.Equal(want) {
+		t.Fatalf("short month slot = %v, want %v", got, want)
+	}
+}

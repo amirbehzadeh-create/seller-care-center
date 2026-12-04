@@ -15,13 +15,16 @@ type Task struct {
 	Pinned       bool      // user fixed a specific day
 	PinnedDate   time.Time
 	NotBefore    time.Time // zero = no constraint (used for "next day" / automatic retry)
+	// CalledToday: the case was already called today and counted in Input.UsedToday, so placing
+	// this task on today costs no extra capacity.
+	CalledToday bool
 }
 
 // Input is everything one planning pass needs.
 type Input struct {
 	Today     time.Time
 	Cal       Calendar
-	UsedToday int // calls already made today; they consume today's capacity
+	UsedToday int // distinct cases already called today, whatever the outcome; they consume today's capacity
 	Horizon   int // number of working days to plan ahead
 	Tasks     []Task
 }
@@ -95,8 +98,10 @@ func Plan(in Input) Result {
 			res.Planned[t.ID] = pd
 			continue
 		}
-		if i, ok := index[DateKey(pd)]; ok && remaining[i] > 0 {
-			remaining[i]--
+		if i, ok := index[DateKey(pd)]; ok && (remaining[i] > 0 || free(t, pd, today)) {
+			if !free(t, pd, today) {
+				remaining[i]--
+			}
 			res.Planned[t.ID] = pd
 			continue
 		}
@@ -112,13 +117,15 @@ func Plan(in Input) Result {
 	for _, t := range normal {
 		placed := false
 		for i, d := range days {
-			if remaining[i] == 0 {
+			if remaining[i] == 0 && !free(t, d, today) {
 				continue
 			}
 			if !t.NotBefore.IsZero() && d.Before(Day(t.NotBefore)) {
 				continue
 			}
-			remaining[i]--
+			if !free(t, d, today) {
+				remaining[i]--
+			}
 			res.Planned[t.ID] = d
 			placed = true
 			break
@@ -129,6 +136,9 @@ func Plan(in Input) Result {
 	}
 	return res
 }
+
+// free reports whether placing t on day d costs no capacity (its case was already counted today).
+func free(t Task, d, today time.Time) bool { return t.CalledToday && d.Equal(today) }
 
 // less orders unpinned tasks: scenario priority first; within the same priority,
 // overdue tasks (oldest original day first), then older cases.

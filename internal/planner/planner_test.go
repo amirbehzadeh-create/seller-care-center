@@ -85,6 +85,16 @@ func TestUsedTodayConsumesCapacity(t *testing.T) {
 	}
 }
 
+// A case already called today (and counted in UsedToday) can be retried today at no extra cost.
+func TestCalledTodayRetryIsFree(t *testing.T) {
+	cal := weekCal(2)
+	tasks := []Task{{ID: 1, CalledToday: true}, {ID: 2, CaseCreated: sat}, {ID: 3, CaseCreated: sat.Add(time.Hour)}}
+	r := Plan(Input{Today: sat, Cal: cal, UsedToday: 1, Horizon: 3, Tasks: tasks})
+	if !r.Planned[1].Equal(sat) || !r.Planned[2].Equal(sat) || r.Planned[3].Equal(sat) {
+		t.Fatalf("plan = %v", r.Planned)
+	}
+}
+
 func TestPinnedRespectedAndOverflowUnpinned(t *testing.T) {
 	cal := weekCal(1)
 	mon := day(2026, 12, 7)

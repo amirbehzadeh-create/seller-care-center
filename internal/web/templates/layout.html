@@ -49,6 +49,7 @@
 <main>
   {{if .Flash}}<div class="flash ok">{{.Flash}}</div>{{end}}
   {{if .Err}}<div class="flash err">{{.Err}}</div>{{end}}
+  {{range .D.MissedRuns}}<div class="flash err">اجرای ماهانهٔ «{{.Name}}» <span class="muted mono small">{{.Code}}</span> در {{jdate .Slot}} انجام نشد. اجرای خودکار جبرانی ندارد؛ از <a href="/admin/scenarios/{{.ScenarioID}}">صفحهٔ سناریو</a> دستی اجرا کنید.</div>{{end}}
   {{template "content" .}}
 </main>
 </body>
