@@ -274,3 +274,68 @@ func (e *Engine) RefreshProfile(ctx context.Context, sellerID int64) (*store.Sel
 	}
 	return &p, nil
 }
+
+var (
+	ErrRecoverySourceUnavailable = errors.New("منبع اطلاعات سلر برای بازیابی فعال نیست")
+	ErrRecoveryInProgress        = errors.New("بازیابی داده‌های سلرها در حال انجام است")
+)
+
+type ProfileRecovery struct {
+	Checked     int
+	Recovered   int
+	Unavailable int
+}
+
+// RecoverMissingProfiles fills only empty profiles. Each complete batch is committed independently
+// so a source failure or cancellation can be retried without touching already recovered profiles.
+func (e *Engine) RecoverMissingProfiles(ctx context.Context) (ProfileRecovery, error) {
+	var result ProfileRecovery
+	cc, err := e.Contacts(ctx)
+	if err != nil {
+		return result, err
+	}
+	if cc == nil || !cc.Source.Active {
+		return result, ErrRecoverySourceUnavailable
+	}
+	release, err := e.St.Lock(ctx, "ht_profile_recovery", 0)
+	if err != nil {
+		return result, fmt.Errorf("%w: %w", ErrRecoveryInProgress, err)
+	}
+	defer release()
+
+	for afterID := int64(0); ; {
+		ids, err := e.St.MissingProfileIDs(ctx, afterID, ContactBatch)
+		if err != nil || len(ids) == 0 {
+			return result, err
+		}
+		profiles, _, err := e.FetchProfiles(ctx, cc, ids, sources.PurposeContacts)
+		if err != nil {
+			return result, err
+		}
+
+		batch := ProfileRecovery{Checked: len(ids)}
+		if err := e.St.Tx(ctx, func(tx *sql.Tx) error {
+			for _, id := range ids {
+				p := profiles[id]
+				if !p.Found || (p.Name == "" && p.OwnerName == "" && len(p.Phones) == 0) {
+					batch.Unavailable++
+					continue
+				}
+				saved, err := store.SaveMissingProfile(ctx, tx, p)
+				if err != nil {
+					return err
+				}
+				if saved {
+					batch.Recovered++
+				}
+			}
+			return nil
+		}); err != nil {
+			return result, err
+		}
+		result.Checked += batch.Checked
+		result.Recovered += batch.Recovered
+		result.Unavailable += batch.Unavailable
+		afterID = ids[len(ids)-1]
+	}
+}

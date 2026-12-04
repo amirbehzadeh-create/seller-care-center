@@ -171,3 +171,41 @@ func (s *Store) CountWithoutPhone(ctx context.Context, ids []int64) (int, error)
 	}
 	return n, nil
 }
+
+// Only contact data counts here; a scenario's segment and evidence are independent of the seller profile.
+const missingProfile = `s.name = '' AND s.owner_name = '' AND s.phone = ''
+	AND NOT EXISTS (SELECT 1 FROM seller_phones p WHERE p.seller_id = s.seller_id)`
+
+// MissingProfileIDs returns a page of sellers without any stored profile fields or phone records.
+func (s *Store) MissingProfileIDs(ctx context.Context, afterID int64, limit int) ([]int64, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.seller_id FROM sellers s
+		WHERE s.seller_id > ? AND `+missingProfile+` ORDER BY s.seller_id LIMIT ?`, afterID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// SaveMissingProfile rechecks the seller under a row lock before writing. Contact writers lock
+// the seller row first, so a profile filled during the source query cannot be overwritten.
+func SaveMissingProfile(ctx context.Context, tx *sql.Tx, p SellerProfile) (bool, error) {
+	var id int64
+	err := tx.QueryRowContext(ctx, `SELECT s.seller_id FROM sellers s
+		WHERE s.seller_id = ? AND `+missingProfile+` FOR UPDATE`, p.SellerID).Scan(&id)
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, SaveProfile(ctx, tx, p)
+}

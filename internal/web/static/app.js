@@ -1,5 +1,13 @@
 // Show failure fields only for failed calls, and the date picker only for "pick a day".
 document.addEventListener("DOMContentLoaded", function () {
+  var recovery = document.getElementById("seller-recovery");
+  if (recovery) {
+    recovery.addEventListener("submit", function () {
+      var button = recovery.querySelector('button[type="submit"]');
+      button.disabled = true;
+      button.textContent = "در حال بازیابی…";
+    });
+  }
   var form = document.getElementById("callform");
   if (!form) return;
   var failed = form.querySelector(".when-failed");

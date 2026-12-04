@@ -208,3 +208,30 @@ func TestHeaderAdminAreaByRole(t *testing.T) {
 		}
 	}
 }
+
+func TestSellersRecoveryButtonReflectsSourceAvailability(t *testing.T) {
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	e := &engine.Engine{TZ: tz, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s, err := New(e, e.Log, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, available := range []bool{true, false} {
+		v := &View{
+			User: &store.User{Role: store.RoleAgent},
+			CSRF: "profile-recovery-test",
+			D:    map[string]any{"RecoveryAvailable": available, "RecoveryReturnPage": 1},
+		}
+		var out bytes.Buffer
+		if err := s.pages["sellers"].ExecuteTemplate(&out, "layout", v); err != nil {
+			t.Fatal(err)
+		}
+		html := out.String()
+		if !strings.Contains(html, "بازیابی داده‌های سلرها") || !strings.Contains(html, `action="/sellers/recover"`) || !strings.Contains(html, `value="profile-recovery-test"`) {
+			t.Fatal("missing recovery action")
+		}
+		if unavailable := strings.Contains(html, "منبع اطلاعات سلر برای بازیابی فعال نیست"); unavailable == available {
+			t.Fatalf("source available = %v, unavailable message = %v", available, unavailable)
+		}
+	}
+}

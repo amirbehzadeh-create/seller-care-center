@@ -351,6 +351,9 @@ func (s *Server) sellersPage(w http.ResponseWriter, r *http.Request) {
 	if page*perPage < total {
 		v.D["NextURL"] = sellersURL(q, page+1)
 	}
+	contacts, contactErr := s.E.Contacts(r.Context())
+	v.D["RecoveryAvailable"] = contactErr == nil && contacts != nil && contacts.Source.Active
+	v.D["RecoveryReturnPage"] = page
 	s.render(w, "sellers", v)
 }
 

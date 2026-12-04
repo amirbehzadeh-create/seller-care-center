@@ -110,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /cases/{id}/reschedule", agent(s.caseReschedule))
 	mux.Handle("POST /cases/{id}/close", sup(s.caseClose))
 	mux.Handle("GET /sellers", agent(s.sellersPage))
+	mux.Handle("POST /sellers/recover", agent(s.sellersRecover))
 	mux.Handle("GET /sellers/{id}", agent(s.sellerPage))
 	mux.Handle("POST /sellers/{id}/refresh", agent(s.sellerRefresh))
 

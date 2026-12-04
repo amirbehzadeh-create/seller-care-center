@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -141,5 +142,97 @@ func TestIntegrationContactEnrichment(t *testing.T) {
 	st.DB.QueryRow(`SELECT COUNT(*) FROM sellers WHERE seller_id = 4`).Scan(&n)
 	if n != 0 {
 		t.Error("seller 4 imported although its profile lookup failed")
+	}
+}
+
+func TestIntegrationRecoverMissingProfiles(t *testing.T) {
+	dsn := os.Getenv("HT_TEST_DSN")
+	if dsn == "" {
+		t.Skip("HT_TEST_DSN not set")
+	}
+	if !regexp.MustCompile("/[^/?]*test[^/?]*(\\?|$)").MatchString(dsn) {
+		t.Fatal("refusing to use a non-test database")
+	}
+	ctx := context.Background()
+	st, err := store.Open(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.DB.Close()
+	resetDB(t, st.DB)
+	if _, err := st.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HT_SRC_RECOVERY_TEST", dsn)
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	e := New(st, sources.New(st), tz, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := e.RecoverMissingProfiles(ctx); !errors.Is(err, ErrRecoverySourceUnavailable) {
+		t.Fatalf("recovery with no source: %v", err)
+	}
+	srcID, err := st.SaveSource(ctx, store.DataSource{Name: "recovery", Kind: "mysql", DSNEnv: "HT_SRC_RECOVERY_TEST", TimeoutSec: 20, MaxRows: 100, Active: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetSetting(ctx, SettingContactSource, strconv.FormatInt(srcID, 10)); err != nil {
+		t.Fatal(err)
+	}
+	// A divide-free, bounded local lookup. Seller 2 being in the source must not overwrite the existing name.
+	query := "SELECT seller_id, business_name, register_phone FROM it_recovery WHERE seller_id IN (:seller_ids)"
+	if err := st.SetSetting(ctx, SettingContactSQL, query); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, st.DB, "CREATE TABLE it_recovery (seller_id BIGINT PRIMARY KEY, business_name VARCHAR(50), register_phone VARCHAR(12))")
+	mustExec(t, st.DB, "INSERT INTO it_recovery VALUES (1,'Recovered','09120000001'),(2,'Do not copy','09120000002'),(3,'Do not copy','09120000003'),(4,'Do not copy','09120000004'),(6,'','')")
+	mustExec(t, st.DB, "INSERT INTO sellers (seller_id,name,owner_name,phone,segment,created_at,updated_at) VALUES (1,'','','','HS',UTC_TIMESTAMP(),UTC_TIMESTAMP()),(2,'Existing','','','',UTC_TIMESTAMP(),UTC_TIMESTAMP()),(3,'','Existing owner','','',UTC_TIMESTAMP(),UTC_TIMESTAMP()),(4,'','','','',UTC_TIMESTAMP(),UTC_TIMESTAMP()),(5,'','','','',UTC_TIMESTAMP(),UTC_TIMESTAMP()),(6,'','','','',UTC_TIMESTAMP(),UTC_TIMESTAMP())")
+	mustExec(t, st.DB, "INSERT INTO seller_phones (seller_id,kind,number) VALUES (4,'mobile','09120000004')")
+
+	result, err := e.RecoverMissingProfiles(ctx)
+	if err != nil || result.Checked != 3 || result.Recovered != 1 || result.Unavailable != 2 {
+		t.Fatalf("result = %+v, error = %v", result, err)
+	}
+	seller, err := st.Seller(ctx, 1)
+	if err != nil || seller.Name != "Recovered" || seller.Phone != "09120000001" || seller.Segment != "HS" {
+		t.Fatalf("recovered seller = %+v, error = %v", seller, err)
+	}
+	seller, err = st.Seller(ctx, 2)
+	if err != nil || seller.Name != "Existing" || seller.Phone != "" || seller.ProfileFetchedAt.Valid {
+		t.Fatalf("existing seller = %+v, error = %v", seller, err)
+	}
+	phones, err := st.SellerPhones(ctx, 4)
+	if err != nil || len(phones) != 1 || phones[0].Number != "09120000004" {
+		t.Fatalf("existing phones = %+v, error = %v", phones, err)
+	}
+
+	// A later run can recover a previously absent seller without looking up the already recovered seller.
+	mustExec(t, st.DB, "UPDATE it_recovery SET business_name='Do not overwrite' WHERE seller_id=1")
+	mustExec(t, st.DB, "INSERT INTO it_recovery VALUES (5,'Found later','09120000005')")
+	result, err = e.RecoverMissingProfiles(ctx)
+	if err != nil || result.Checked != 2 || result.Recovered != 1 || result.Unavailable != 1 {
+		t.Fatalf("retry result = %+v, error = %v", result, err)
+	}
+	seller, err = st.Seller(ctx, 1)
+	if err != nil || seller.Name != "Recovered" {
+		t.Fatalf("retry replaced an existing profile: %+v, error = %v", seller, err)
+	}
+
+	// The lookup can finish after a different writer has already filled the seller.
+	mustExec(t, st.DB, "INSERT INTO sellers (seller_id,name,created_at,updated_at) VALUES (7,'',UTC_TIMESTAMP(),UTC_TIMESTAMP())")
+	pending, err := st.MissingProfileIDs(ctx, 6, ContactBatch)
+	if err != nil || len(pending) != 1 || pending[0] != 7 {
+		t.Fatalf("selection before concurrent fill: %v, %v", pending, err)
+	}
+	mustExec(t, st.DB, "UPDATE sellers SET name='Filled during lookup' WHERE seller_id=7")
+	if err := st.Tx(ctx, func(tx *sql.Tx) error {
+		saved, err := store.SaveMissingProfile(ctx, tx, store.SellerProfile{SellerID: 7, Found: true, Name: "Late result"})
+		if saved {
+			t.Error("saved a profile that was filled while the source query ran")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seller, err = st.Seller(ctx, 7)
+	if err != nil || seller.Name != "Filled during lookup" {
+		t.Fatalf("concurrent profile = %+v, error = %v", seller, err)
 	}
 }

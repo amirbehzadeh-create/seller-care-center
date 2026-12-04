@@ -1,6 +1,8 @@
 package web
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"sort"
@@ -170,6 +172,43 @@ func (s *Server) sellerRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.redirectMsg(w, r, back, "اطلاعات تماس سلر از دیتابیس سلرها تازه شد", "")
+}
+
+// sellersRecover fills missing contact profiles across the seller list, independent of search and paging.
+func (s *Server) sellersRecover(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(latinDigits(r.PostFormValue("q")))
+	page, _ := strconv.Atoi(r.PostFormValue("page"))
+	back := sellersURL(q, max(page, 1))
+	result, err := s.E.RecoverMissingProfiles(r.Context())
+	if result.Checked > 0 {
+		detail := fmt.Sprintf("checked=%d recovered=%d unavailable=%d completed=%t",
+			result.Checked, result.Recovered, result.Unavailable, err == nil)
+		s.St.Audit(r.Context(), nil, userOf(r).ID, "seller.recover_missing", "seller", "", detail)
+	}
+	switch {
+	case errors.Is(err, engine.ErrRecoverySourceUnavailable):
+		s.redirectMsg(w, r, back, "", engine.ErrRecoverySourceUnavailable.Error())
+	case errors.Is(err, engine.ErrRecoveryInProgress):
+		s.redirectMsg(w, r, back, "", engine.ErrRecoveryInProgress.Error())
+	case err != nil:
+		s.Log.Error("seller profile recovery failed", "error_type", fmt.Sprintf("%T", err), "checked", result.Checked)
+		msg := "بازیابی کامل نشد. وضعیت منبع اطلاعات سلر را بررسی کنید و دوباره تلاش کنید."
+		if result.Recovered > 0 {
+			msg += fmt.Sprintf(" اطلاعات %s سلر تا زمان توقف ذخیره شد.", fa(result.Recovered))
+		}
+		s.redirectMsg(w, r, back, "", msg)
+	case result.Checked == 0:
+		s.redirectMsg(w, r, back, "سلری با پروفایل کاملاً خالی پیدا نشد.", "")
+	default:
+		msg := fmt.Sprintf("%s سلر بررسی شد. داده‌های %s سلر بازیابی شد.", fa(result.Checked), fa(result.Recovered))
+		if result.Unavailable > 0 {
+			msg += fmt.Sprintf(" برای %s سلر داده‌ای در منبع پیدا نشد.", fa(result.Unavailable))
+		}
+		if skipped := result.Checked - result.Recovered - result.Unavailable; skipped > 0 {
+			msg += fmt.Sprintf(" پروفایل %s سلر دیگر هنگام بازیابی به‌روز شده بود.", fa(skipped))
+		}
+		s.redirectMsg(w, r, back, msg, "")
+	}
 }
 
 // contactRoles are the Persian labels of marketplace_seller_contacts.role (live metadata, 2026-12-03).

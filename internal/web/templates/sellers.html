@@ -1,5 +1,18 @@
 {{define "content"}}
-<h1>سلرها</h1>
+<div class="head-row">
+  <h1>سلرها</h1>
+  <form id="seller-recovery" method="post" action="/sellers/recover" class="inline">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input type="hidden" name="q" value="{{.D.Q}}">
+    <input type="hidden" name="page" value="{{.D.RecoveryReturnPage}}">
+    <button class="secondary" type="submit" aria-describedby="seller-recovery-help" {{if not .D.RecoveryAvailable}}disabled{{end}}>بازیابی داده‌های سلرها</button>
+  </form>
+</div>
+{{if .D.RecoveryAvailable}}
+<p class="muted" id="seller-recovery-help">فقط سلرهایی بررسی می‌شوند که هیچ نام یا شماره‌ای در پروفایلشان ثبت نشده است.</p>
+{{else}}
+<p class="muted" id="seller-recovery-help">منبع اطلاعات سلر برای بازیابی فعال نیست.{{if isAdmin .User}} <a href="/admin/contacts">تنظیم اطلاعات سلر</a>{{end}}</p>
+{{end}}
 <form method="get" action="/sellers" class="row">
   <input name="q" value="{{.D.Q}}" placeholder="نام فروشگاه یا صاحب حساب، شناسه یا هر شمارهٔ سلر" autofocus>
   <button class="primary">جست‌وجو</button>
