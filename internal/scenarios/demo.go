@@ -45,17 +45,3 @@ func DemoDefinitions() []*Definition {
 		},
 	}
 }
-
-func walletStopSummary(v Values) []Line {
-	var out []Line
-	if t := v["title"]; t != "" {
-		out = append(out, Line{Label: "کمپین", Value: t})
-	}
-	if h, ok := v.Num("hours_stopped"); ok {
-		out = append(out, Line{Label: "مدت توقف", Value: FaInt(h) + " ساعت", Strong: true})
-	}
-	if b, ok := v.Num("balance"); ok {
-		out = append(out, Line{Label: "موجودی کیف پول", Value: Toman(b), Strong: true})
-	}
-	return out
-}

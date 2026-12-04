@@ -20,7 +20,7 @@
     <td><b>{{if $it.SellerName}}{{$it.SellerName}}{{else}}—{{end}}</b><br><span class="muted mono">{{$it.SellerID}}</span></td>
     <td class="mono"><a href="{{telHref $it.Phone}}">{{$it.Phone}}</a></td>
     <td>{{$it.Segment}}</td>
-    <td><span class="mono">{{$it.Reasons}}</span><br><span class="muted">{{$it.ReasonNames}}</span></td>
+    <td>{{$it.ReasonNames}}<br><span class="muted mono small">{{$it.Reasons}}</span></td>
     <td>{{fa $it.AttemptNo}}</td>
     <td>
       {{if $it.Overdue}}<span class="badge bad">عقب‌افتاده — زمان اصلی: {{jdate $it.OverdueSince}} ({{fa $it.OverdueCount}} بار جابه‌جا شد)</span>{{end}}

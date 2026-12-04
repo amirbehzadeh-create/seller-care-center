@@ -102,6 +102,13 @@ func TestSummaries(t *testing.T) {
 			t.Errorf("CALL-10 summary lacks %q:\n%s", want, text)
 		}
 	}
+	text = join(Call03().Summary(Values{"stopped_campaigns": "2", "campaign_titles": "کمپین الف | کمپین ب", "hours_stopped": "100",
+		"usable_search": "800000", "cash": "500000", "gift_open_general": "300000", "cheque_payer": "1", "sellable_products": "3", "campaign_products": "5"}))
+	for _, want := range []string{"۲ کمپین متوقف", "کمپین الف، کمپین ب", "۱۰۰ ساعت (حدود ۴ روز)", "۸۰ هزار تومان", "با چک", "۳ کالای فعال و موجود از ۵"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("CALL-03 summary lacks %q:\n%s", want, text)
+		}
+	}
 	if notStoppedByWallet(Values{"stopped_by_wallet": "1"}) || !notStoppedByWallet(Values{"stopped_by_wallet": "0"}) {
 		t.Error("CALL-10 wallet filter")
 	}

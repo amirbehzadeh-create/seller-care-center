@@ -8,7 +8,7 @@ import "strings"
 func Call10() *Definition {
 	return &Definition{
 		Code: "CALL-10",
-		Name: "هفت روز بدون خرج سرچ‌ادز با وجود موجودی",
+		Name: "یک هفته بی‌خرج با وجود موجودی",
 		Description: "سلر HS/MS که در ۳۰ روز اخیر خرج سرچ‌ادز داشته، ولی حداقل «روزهای بدون خرج» روز کامل است خرج نکرده؛ " +
 			"علت توقف کمپین‌هایش تمام‌شدن کیف پول نیست و موجودی قابل‌مصرفش بیشتر از «حداقل موجودی» است. روزانه.",
 		Priority: 20, ScheduleKind: "daily", ScheduleTime: "10:00", ScheduleDay: 15, AutoResolveMissing: true, SignalTTLDays: 14,

@@ -5,7 +5,7 @@
   <thead><tr><th>#</th><th>سناریو</th><th>نوع</th><th>شروع</th><th>وضعیت</th><th>ردیف</th><th>سلر</th><th>دلیل جدید</th><th>به‌روز</th><th>عدم تماس</th><th>برطرف</th><th>پرونده جدید</th><th>پیام</th></tr></thead>
   <tbody>{{range .D.Runs}}
   <tr>
-    <td>{{fa .ID}}</td><td class="mono">{{.ScenarioCode}} <span class="muted">v{{.ScenarioVersion}}</span></td>
+    <td>{{fa .ID}}</td><td>{{rn .ScenarioCode}} <span class="muted mono small">{{.ScenarioCode}} v{{.ScenarioVersion}}</span></td>
     <td>{{if eq .TriggerKind "schedule"}}زمان‌بندی{{else}}دستی {{.StartedBy}}{{end}}</td>
     <td class="nowrap">{{jdt .StartedAt}}</td>
     <td><span class="badge {{if eq .Status "success"}}ok{{else if eq .Status "running"}}{{else}}bad{{end}}">{{runStatus .Status}}</span></td>

@@ -203,7 +203,7 @@ func (r *Registry) All() []*Definition {
 
 // Default is the production set, plus the demo scenarios when demo is true (local demo data only).
 func Default(demo bool) *Registry {
-	defs := []*Definition{Call08(), Call10()}
+	defs := []*Definition{Call08(), Call10(), Call03()}
 	if demo {
 		defs = append(defs, DemoDefinitions()...)
 	}

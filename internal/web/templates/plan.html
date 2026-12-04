@@ -90,7 +90,7 @@
   <div class="tbl"><table>
     <thead><tr><th>سلر</th><th>دلیل‌ها</th><th>اولویت</th><th>ساخت پرونده</th><th></th></tr></thead>
     <tbody>{{range .D.Backlog}}
-    <tr><td>{{.SellerName}} <span class="muted mono">{{.SellerID}}</span></td><td class="mono">{{.Reasons}}</td><td>{{fa .Priority}}</td><td>{{jdt .CaseCreated}}</td><td><a href="/cases/{{.CaseID}}?view=1">پرونده</a></td></tr>
+    <tr><td>{{.SellerName}} <span class="muted mono">{{.SellerID}}</span></td><td>{{rn .Reasons}}</td><td>{{fa .Priority}}</td><td>{{jdt .CaseCreated}}</td><td><a href="/cases/{{.CaseID}}?view=1">پرونده</a></td></tr>
     {{end}}</tbody>
   </table></div>
   {{else}}<p class="muted">همهٔ تماس‌ها در افق برنامه‌ریزی جا شده‌اند.</p>{{end}}

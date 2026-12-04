@@ -31,7 +31,7 @@
   <p class="muted">قبل از تماس «بازبینی وضعیت» را بزنید. اگر مشکل سلر برطرف شده باشد، دلیل خودکار بسته می‌شود و اگر دلیلی نماند، پرونده بدون تماس بسته می‌شود.</p>
   {{range .D.Reasons}}
   <article class="reason">
-    <h3><span class="mono">{{.Signal.ScenarioCode}}</span> {{.Signal.ScenarioName}}</h3>
+    <h3>{{.Signal.ScenarioName}} <span class="muted mono small">{{.Signal.ScenarioCode}}</span></h3>
     <p class="muted">اولین شناسایی {{jdt .Signal.FirstSeenAt}} · آخرین شناسایی {{jdt .Signal.LastSeenAt}}{{if .Signal.LastReviewAt.Valid}} · آخرین بازبینی {{jdt .Signal.LastReviewAt.Time}}{{end}}</p>
     {{with .Signal.Note}}<p class="note">{{.}}</p>{{end}}
     {{with .Summary}}<dl class="facts">{{range .}}<dt>{{.Label}}</dt><dd>{{if .Strong}}<b>{{.Value}}</b>{{else}}{{.Value}}{{end}}</dd>{{end}}</dl>{{end}}

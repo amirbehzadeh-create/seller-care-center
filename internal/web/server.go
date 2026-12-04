@@ -358,7 +358,9 @@ func parseDay(s string) (time.Time, error) {
 func (s *Server) funcs() template.FuncMap {
 	tz := s.E.TZ
 	return template.FuncMap{
-		"fa":  fa,
+		"fa": fa,
+		// rn turns scenario codes ("CALL-08, CALL-10") into their readable names.
+		"rn":  s.reasonNames,
 		"inc": func(i int) int { return i + 1 },
 		"add": func(a, b int) int { return a + b },
 		"jdate": func(t time.Time) string {
@@ -604,4 +606,20 @@ func (s *Server) passwordPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.redirectMsg(w, r, "/login", "رمز عوض شد؛ دوباره وارد شوید", "")
+}
+
+// reasonNames maps comma-separated scenario codes to the names defined in code (unknown codes stay).
+func (s *Server) reasonNames(codes string) string {
+	var out []string
+	for _, c := range strings.Split(codes, ",") {
+		c = strings.TrimSpace(c)
+		if c == "" {
+			continue
+		}
+		if d := s.E.Defs.Get(c); d != nil {
+			c = d.Name
+		}
+		out = append(out, c)
+	}
+	return strings.Join(out, "، ")
 }

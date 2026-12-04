@@ -26,7 +26,7 @@
   <div class="tbl"><table>
     <thead><tr><th>سناریو</th><th>دلیل ثبت‌شده</th><th>مدتی در عدم تماس</th><th>باز</th><th>در عدم تماس</th><th>برطرف پیش از تماس</th><th>منقضی</th><th>بسته با پرونده</th><th>تماس</th><th>موفق</th><th>نرخ موفقیت</th></tr></thead>
     <tbody>{{range .D.Funnels}}
-    <tr><td><b class="mono">{{.Code}}</b> {{.Name}}</td><td>{{fa .Signals}}</td><td>{{fa .WasSuppressed}}</td><td>{{fa .Open}}</td><td>{{fa .Suppressed}}</td>
+    <tr><td><b>{{.Name}}</b> <span class="muted mono small">{{.Code}}</span></td><td>{{fa .Signals}}</td><td>{{fa .WasSuppressed}}</td><td>{{fa .Open}}</td><td>{{fa .Suppressed}}</td>
       <td>{{fa .Resolved}}</td><td>{{fa .Expired}}</td><td>{{fa .Closed}}</td><td>{{fa .Calls}}</td><td>{{fa .Success}}</td><td>{{pct .Success .Calls}}</td></tr>
     {{end}}</tbody>
   </table></div>
@@ -75,7 +75,7 @@
   <div class="tbl"><table>
     <thead><tr><th>سلر</th><th>سناریو</th><th>آخرین شناسایی</th><th>علت</th></tr></thead>
     <tbody>{{range .D.Suppressed}}
-    <tr><td><a href="/sellers/{{.SellerID}}" class="mono">{{.SellerID}}</a></td><td class="mono">{{.ScenarioCode}}</td><td>{{jdt .LastSeenAt}}</td><td>{{.Note}}</td></tr>
+    <tr><td><a href="/sellers/{{.SellerID}}" class="mono">{{.SellerID}}</a></td><td>{{.ScenarioName}}</td><td>{{jdt .LastSeenAt}}</td><td>{{.Note}}</td></tr>
     {{end}}</tbody>
   </table></div>
   {{else}}<p class="muted">موردی نیست.</p>{{end}}

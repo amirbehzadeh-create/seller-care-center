@@ -6,14 +6,13 @@
 <form method="post" action="/admin/scenarios/priorities">
   <input type="hidden" name="_csrf" value="{{.CSRF}}">
   <div class="tbl"><table>
-    <thead><tr><th>اولویت</th><th>کد</th><th>نام</th><th>وضعیت</th><th>مراحل</th><th>زمان‌بندی</th><th>آخرین اجرا</th><th></th></tr></thead>
+    <thead><tr><th>اولویت</th><th>نام</th><th>وضعیت</th><th>مراحل</th><th>زمان‌بندی</th><th>آخرین اجرا</th><th></th></tr></thead>
     <tbody>
     {{range .D.Scenarios}}
     {{$run := index $.D.LastRun .ID}}
     <tr>
       <td><input name="prio_{{.ID}}" value="{{.Priority}}" size="4" inputmode="numeric"></td>
-      <td class="mono">{{.Code}}</td>
-      <td>{{.Name}}</td>
+      <td><b>{{.Name}}</b><br><span class="muted mono small">{{.Code}}</span></td>
       <td>{{if .Active}}<span class="badge ok">فعال</span>{{else}}<span class="badge">غیرفعال</span>{{end}}</td>
       <td>{{with index $.D.StepCount .Code}}{{fa .}}{{else}}<span class="badge bad">در کد نیست</span>{{end}}</td>
       <td>{{if eq .ScheduleKind "daily"}}روزانه {{fa .ScheduleTime}}{{else if eq .ScheduleKind "monthly_jalali"}}روز {{fa .ScheduleDay}} هر ماه {{fa .ScheduleTime}}{{else}}دستی{{end}}</td>

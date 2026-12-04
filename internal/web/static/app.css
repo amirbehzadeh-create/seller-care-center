@@ -192,3 +192,4 @@ details summary { cursor: pointer; color: var(--accent-text); font-weight: 500; 
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 10px 0; padding: 10px 12px; background: var(--bg); border-radius: 8px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
+.small { font-size: 12px; }

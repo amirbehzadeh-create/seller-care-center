@@ -108,7 +108,7 @@
     <tr>
       <td class="nowrap">{{jdt .CalledAt}}</td>
       <td>{{.AgentName}}</td>
-      <td class="mono">{{.Reasons}}</td>
+      <td>{{rn .Reasons}}</td>
       <td>{{if eq .Result "success"}}<span class="badge ok">موفق</span>{{else}}<span class="badge bad">ناموفق</span> {{.FailLabel}}{{if not .NextDate.IsZero}}<br><span class="muted">تماس بعدی: {{jdate .NextDate}}</span>{{end}}{{end}}</td>
       <td>{{$tl := $.D.TagLabels}}{{range $i, $t := splitTags .Tags}}{{if $i}}، {{end}}{{with index $tl $t}}{{.}}{{else}}{{$t}}{{end}}{{end}}</td>
       <td>{{nl .Notes}}</td>
@@ -128,7 +128,7 @@
     <tbody>
     {{range .D.History}}
     <tr>
-      <td><b class="mono">{{.ScenarioCode}}</b> {{.ScenarioName}}</td>
+      <td><b>{{.ScenarioName}}</b> <span class="muted mono small">{{.ScenarioCode}}</span></td>
       <td class="nowrap">{{jdt .FirstSeenAt}}</td>
       <td class="nowrap">{{jdt .LastSeenAt}}</td>
       <td><span class="badge s-{{.Status}}">{{sigStatus .Status}}</span>{{if .WasSuppressed}} <span class="muted">(مدتی در عدم تماس بود)</span>{{end}}</td>

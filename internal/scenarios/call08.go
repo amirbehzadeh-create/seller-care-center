@@ -4,7 +4,7 @@ package scenarios
 func Call08() *Definition {
 	return &Definition{
 		Code: "CALL-08",
-		Name: "افت خرج ماهانهٔ سرچ‌ادز",
+		Name: "افت خرج ماهانه",
 		Description: "خرج سرچ‌ادز ۳۰ روز اخیر نسبت به ۳۰ روز پیش از آن حداقل «حداقل افت» کمتر شده و خرج دورهٔ قبل " +
 			"حداقل «حداقل خرج دورهٔ قبل» بوده است. ماهانه، روز ۱۵ ماه شمسی.",
 		Priority: 10, ScheduleKind: "monthly_jalali", ScheduleTime: "10:00", ScheduleDay: 15, SignalTTLDays: 30,
