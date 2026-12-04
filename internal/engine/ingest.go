@@ -161,3 +161,31 @@ func ParseEvidence(s string) Evidence {
 	_ = json.Unmarshal([]byte(s), &e)
 	return e
 }
+
+// MergeEvidence lays a recheck result over a reason's stored evidence: the first stored row keeps
+// its columns (the numbers the seller was listed with), columns the recheck also returns take the
+// fresh value, and new recheck columns are appended. Without stored rows it is the recheck result.
+func MergeEvidence(prev Evidence, res *sources.Result) Evidence {
+	if len(prev.Rows) == 0 || len(res.Rows) == 0 {
+		return Evidence{Columns: res.Columns, Rows: capRows(res.Rows), TotalRows: len(res.Rows)}
+	}
+	cols := append([]string(nil), prev.Columns...)
+	row := append([]string(nil), prev.Rows[0]...)
+	for len(row) < len(cols) {
+		row = append(row, "")
+	}
+	idx := map[string]int{}
+	for i, c := range cols {
+		idx[strings.ToLower(c)] = i
+	}
+	for j, c := range res.Columns {
+		if i, ok := idx[strings.ToLower(c)]; ok {
+			row[i] = res.Rows[0][j]
+			continue
+		}
+		idx[strings.ToLower(c)] = len(cols)
+		cols = append(cols, c)
+		row = append(row, res.Rows[0][j])
+	}
+	return Evidence{Columns: cols, Rows: [][]string{row}, TotalRows: 1}
+}

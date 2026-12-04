@@ -542,7 +542,7 @@ func (e *Engine) Review(ctx context.Context, caseID, userID int64, userName stri
 			lines = append(lines, ReviewLine{sg.ScenarioCode, "resolved", "شرط دیگر برقرار نیست؛ این دلیل خودکار بسته شد"})
 			continue
 		}
-		ev, _ := json.Marshal(Evidence{Columns: res.Columns, Rows: capRows(res.Rows), TotalRows: len(res.Rows)})
+		ev, _ := json.Marshal(MergeEvidence(ParseEvidence(sg.Evidence), res))
 		if err := store.MarkSignalReviewed(ctx, e.St.DB, sg.ID, string(ev), fmt.Sprintf("بازبینی %s ساعت %s: هنوز برقرار است", userName, stamp)); err != nil {
 			return lines, false, err
 		}

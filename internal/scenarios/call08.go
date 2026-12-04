@@ -21,17 +21,17 @@ func Call08() *Definition {
 	}
 }
 
-// spendDropSummary reads both the list query's columns and the recheck query's (after a review the
-// evidence is the recheck row).
+// spendDropSummary reads the list query's columns and, after a review, the merged recheck columns
+// (the fresh "now" spend wins over the listed one).
 func spendDropSummary(v Values) []Line {
 	prev, prevOK := v.Num(v.pick("spend_prev_P", "spend_base_P"))
-	cur, curOK := v.Num(v.pick("spend_cur_C", "spend_now_C"))
+	cur, curOK := v.Num(v.pick("spend_now_C", "spend_cur_C"))
 	var out []Line
 	if prevOK {
 		out = append(out, Line{Label: label("خرج سرچ‌ادز در ۳۰ روز قبل", JRange(v[v.pick("prev_from", "base_from")], v[v.pick("prev_to", "base_to")])), Value: Toman(prev)})
 	}
 	if curOK {
-		out = append(out, Line{Label: label("خرج سرچ‌ادز در ۳۰ روز اخیر", JRange(v[v.pick("cur_from", "now_from")], v[v.pick("cur_to", "now_to")])), Value: Toman(cur)})
+		out = append(out, Line{Label: label("خرج سرچ‌ادز در ۳۰ روز اخیر", JRange(v[v.pick("now_from", "cur_from")], v[v.pick("now_to", "cur_to")])), Value: Toman(cur)})
 	}
 	if prevOK && curOK && prev > 0 {
 		out = append(out, Line{Label: "یعنی", Value: Percent((prev-cur)/prev) + " کاهش؛ " + Toman(prev-cur) + " کمتر خرج کرده", Strong: true})

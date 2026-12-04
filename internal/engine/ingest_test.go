@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"strings"
 	"testing"
 
 	"htcrm/internal/sources"
@@ -58,5 +59,18 @@ func TestEvidenceCap(t *testing.T) {
 	ev := ParseEvidence(got[0].Evidence)
 	if len(ev.Rows) != MaxEvidenceRows || ev.TotalRows != MaxEvidenceRows+5 {
 		t.Fatalf("cap wrong: rows=%d total=%d", len(ev.Rows), ev.TotalRows)
+	}
+}
+
+func TestMergeEvidence(t *testing.T) {
+	prev := Evidence{Columns: []string{"seller_id", "last_spend_day", "usable_search"}, Rows: [][]string{{"1", "2026-11-22", "5000000"}}, TotalRows: 1}
+	res := &sources.Result{Columns: []string{"seller_id", "usable_search", "spend_since_detected"}, Rows: [][]string{{"1", "7000000", "0"}}}
+	got := MergeEvidence(prev, res)
+	if strings.Join(got.Columns, ",") != "seller_id,last_spend_day,usable_search,spend_since_detected" ||
+		strings.Join(got.Rows[0], ",") != "1,2026-11-22,7000000,0" {
+		t.Fatalf("merged = %+v", got)
+	}
+	if got := MergeEvidence(Evidence{}, res); len(got.Columns) != 3 {
+		t.Fatalf("no previous evidence: %+v", got)
 	}
 }
