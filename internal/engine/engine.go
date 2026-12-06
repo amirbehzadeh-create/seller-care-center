@@ -466,7 +466,12 @@ func (e *Engine) runScenario(ctx context.Context, scenarioID int64, trigger stri
 	if resolveSkipped > 0 {
 		notes = append(notes, fmt.Sprintf("خروجی خالی بود؛ برطرف‌شدن خودکار %d دلیل باز انجام نشد (منبع را بررسی کنید)", resolveSkipped))
 	}
-	if cc != nil {
+	pushed := snapshot != nil && snapshot.Profiles != nil
+	if cc != nil || pushed {
+		src := "ورودی روزانه"
+		if cc != nil {
+			src = cc.Source.Name
+		}
 		if fetched > 0 {
 			nf := 0
 			for _, p := range profiles {
@@ -474,7 +479,7 @@ func (e *Engine) runScenario(ctx context.Context, scenarioID int64, trigger stri
 					nf++
 				}
 			}
-			notes = append(notes, fmt.Sprintf("اطلاعات تماس %d سلر از %s گرفته شد", fetched, cc.Source.Name))
+			notes = append(notes, fmt.Sprintf("اطلاعات تماس %d سلر از %s گرفته شد", fetched, src))
 			if nf > 0 {
 				notes = append(notes, fmt.Sprintf("%d سلر در دیتابیس سلرها پیدا نشد", nf))
 			}

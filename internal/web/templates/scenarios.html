@@ -15,7 +15,7 @@
       <td><b>{{.Name}}</b><br><span class="muted mono small">{{.Code}}</span></td>
       <td>{{if .Active}}<span class="badge ok">فعال</span>{{else}}<span class="badge">غیرفعال</span>{{end}}</td>
       <td>{{with index $.D.StepCount .Code}}{{fa .}}{{else}}<span class="badge bad">در کد نیست</span>{{end}}</td>
-      <td>{{if eq .ScheduleKind "daily"}}روزانه {{fa .ScheduleTime}}{{else if eq .ScheduleKind "monthly_jalali"}}روز {{fa .ScheduleDay}} هر ماه {{fa .ScheduleTime}}{{else}}دستی{{end}}</td>
+      <td>{{if eq .ScheduleKind "daily"}}روزانه {{fa .ScheduleTime}}{{else if eq .ScheduleKind "monthly_jalali"}}روز {{fa .ScheduleDay}} هر ماه {{fa .ScheduleTime}}{{else if eq .ScheduleKind "external"}}ورودی روزانه {{fa .ScheduleTime}}{{else if eq .ScheduleKind "external_monthly"}}ورودی روزانه، روز {{fa .ScheduleDay}} هر ماه{{else}}دستی{{end}}</td>
       <td>{{if $run.ID}}{{jdt $run.StartedAt}} · {{runStatus $run.Status}}{{else}}—{{end}}</td>
       <td><a href="/admin/scenarios/{{.ID}}">تنظیمات</a></td>
     </tr>

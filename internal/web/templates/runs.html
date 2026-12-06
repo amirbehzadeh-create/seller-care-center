@@ -6,7 +6,7 @@
   <tbody>{{range .D.Runs}}
   <tr>
     <td>{{fa .ID}}</td><td>{{rn .ScenarioCode}} <span class="muted mono small">{{.ScenarioCode}} v{{.ScenarioVersion}}</span></td>
-    <td>{{if eq .TriggerKind "schedule"}}زمان‌بندی{{else}}دستی {{.StartedBy}}{{end}}</td>
+    <td>{{if eq .TriggerKind "schedule"}}زمان‌بندی{{else if eq .TriggerKind "ingest"}}ورودی روزانه{{else}}دستی {{.StartedBy}}{{end}}</td>
     <td class="nowrap">{{jdt .StartedAt}}</td>
     <td><span class="badge {{if eq .Status "success"}}ok{{else if eq .Status "running"}}{{else}}bad{{end}}">{{runStatus .Status}}</span></td>
     <td>{{fa .RowsReturned}}</td><td>{{fa .SellersCount}}</td><td>{{fa .SignalsNew}}</td><td>{{fa .SignalsUpdated}}</td>

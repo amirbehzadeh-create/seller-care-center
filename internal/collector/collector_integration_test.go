@@ -142,6 +142,11 @@ func TestIntegrationCollectorToIntake(t *testing.T) {
 	if trig != engine.TriggerIngest {
 		t.Fatalf("trigger %q", trig)
 	}
+	var note string
+	st.DB.QueryRow(`SELECT COALESCE(error,'') FROM runs ORDER BY id DESC LIMIT 1`).Scan(&note)
+	if !strings.Contains(note, "اطلاعات تماس 1 سلر از ورودی روزانه گرفته شد") || strings.Contains(note, "بدون شمارهٔ تماس") {
+		t.Fatalf("run note must report the pushed contacts: %q", note)
+	}
 	stats, err := eng.IntakeStatuses(ctx, 60)
 	if err != nil || len(stats) != 1 || !stats[0].ArrivedToday {
 		t.Fatalf("intake status %+v %v", stats, err)
