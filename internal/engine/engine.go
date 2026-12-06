@@ -222,6 +222,14 @@ func (e *Engine) AddRecheckParams(p map[string]any, sellerID int64, firstSeen, l
 
 // RunScenario executes a scenario query and turns its rows into signals, cases and tasks.
 func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger string, userID int64) (*store.Run, error) {
+	return e.runScenario(ctx, scenarioID, trigger, userID, nil)
+}
+
+func (e *Engine) RunSnapshot(ctx context.Context, scenarioID int64, snapshot ScenarioSnapshot) (*store.Run, error) {
+	return e.runScenario(ctx, scenarioID, "manual", 0, &snapshot)
+}
+
+func (e *Engine) runScenario(ctx context.Context, scenarioID int64, trigger string, userID int64, snapshot *ScenarioSnapshot) (*store.Run, error) {
 	sc, err := e.St.Scenario(ctx, scenarioID)
 	if err != nil {
 		return nil, err
@@ -236,7 +244,13 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 	}
 	defer release()
 
-	asOf := time.Now()
+	asOf := e.NowLocal()
+	if snapshot != nil {
+		if err := snapshot.validate(sc, def, asOf); err != nil {
+			return nil, err
+		}
+		asOf = snapshot.AsOf
+	}
 	runID, err := e.St.CreateRun(ctx, sc.ID, sc.Version, trigger, asOf, userID)
 	if err != nil {
 		return nil, err
@@ -252,28 +266,37 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 		return run, err
 	}
 
-	params, err := e.Params(sc, asOf)
-	if err != nil {
-		return fail("failed", err)
-	}
-	res, steps, err := e.Collect(ctx, def, params, sources.PurposeRun)
-	if err != nil && trigger == "schedule" && errors.Is(err, sources.ErrBusy) {
-		// The source is protecting itself right now; a later tick retries. Not a failed attempt.
-		return fail(store.RunBusy, err)
-	}
-	if errors.Is(err, ErrTruncated) {
-		if res != nil {
-			run.RowsReturned = len(res.Rows)
+	var res *sources.Result
+	var steps []StepStat
+	if snapshot == nil {
+		params, err := e.Params(sc, asOf)
+		if err != nil {
+			return fail("failed", err)
 		}
-		return fail("truncated", errors.New(strings.TrimPrefix(err.Error(), ErrTruncated.Error()+": ")))
-	}
-	if err != nil {
-		return fail("failed", err)
+		res, steps, err = e.Collect(ctx, def, params, sources.PurposeRun)
+		if err != nil && trigger == "schedule" && errors.Is(err, sources.ErrBusy) {
+			// The source is protecting itself right now; a later tick retries. Not a failed attempt.
+			return fail(store.RunBusy, err)
+		}
+		if errors.Is(err, ErrTruncated) {
+			if res != nil {
+				run.RowsReturned = len(res.Rows)
+			}
+			return fail("truncated", errors.New(strings.TrimPrefix(err.Error(), ErrTruncated.Error()+": ")))
+		}
+		if err != nil {
+			return fail("failed", err)
+		}
+	} else {
+		res, steps = &snapshot.Result, snapshot.Steps
 	}
 	run.RowsReturned = len(res.Rows)
-	cc, err := e.Contacts(ctx)
-	if err != nil {
-		return fail("failed", err)
+	var cc *ContactConfig
+	if snapshot == nil {
+		cc, err = e.Contacts(ctx)
+		if err != nil {
+			return fail("failed", err)
+		}
 	}
 	batches, gst, err := GroupBySeller(res, cc == nil)
 	if err != nil {
@@ -404,6 +427,9 @@ func (e *Engine) RunScenario(ctx context.Context, scenarioID int64, trigger stri
 	}
 	run.Status = "success"
 	var notes []string
+	if snapshot != nil {
+		notes = append(notes, "ورود محلی از رسید "+snapshot.Receipt)
+	}
 	if sn := StepNotes(steps); sn != "" {
 		notes = append(notes, sn)
 	}

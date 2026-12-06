@@ -11,16 +11,21 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/go-sql-driver/mysql"
 
 	"htcrm/internal/auth"
 	"htcrm/internal/engine"
@@ -32,6 +37,37 @@ import (
 
 	_ "time/tzdata" // embed time zone data so Asia/Tehran works on minimal servers/images
 )
+
+// readSnapshot gates local imports before opening the protected file.
+func readSnapshot(dsn, path string) (engine.ScenarioSnapshot, error) {
+	var snapshot engine.ScenarioSnapshot
+	db, err := mysql.ParseDSN(dsn)
+	if err != nil || db.Net != "tcp" {
+		return snapshot, errors.New("snapshot import requires a loopback app database")
+	}
+	host, _, err := net.SplitHostPort(db.Addr)
+	if err != nil || (host != "localhost" && !net.ParseIP(host).IsLoopback()) {
+		return snapshot, errors.New("snapshot import requires a loopback app database")
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 2<<20 {
+		return snapshot, errors.New("snapshot file must be private and at most 2 MB")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return snapshot, err
+	}
+	defer file.Close()
+	d := json.NewDecoder(io.LimitReader(file, 2<<20))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&snapshot); err != nil {
+		return snapshot, err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return snapshot, errors.New("snapshot file must contain one complete result")
+	}
+	return snapshot, nil
+}
 
 type config struct {
 	DBDSN        string
@@ -190,6 +226,7 @@ func run(cfg config, log *slog.Logger, cmd string, args []string) error {
 	case "run":
 		fs := flag.NewFlagSet("run", flag.ContinueOnError)
 		code := fs.String("scenario", "", "scenario code")
+		snapshotPath := fs.String("snapshot", "", "complete private snapshot file for a loopback app database")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
@@ -199,7 +236,17 @@ func run(cfg config, log *slog.Logger, cmd string, args []string) error {
 		}
 		for _, sc := range scs {
 			if strings.EqualFold(sc.Code, *code) {
-				r, err := eng.RunScenario(ctx, sc.ID, "manual", 0)
+				var r *store.Run
+				var err error
+				if *snapshotPath == "" {
+					r, err = eng.RunScenario(ctx, sc.ID, "manual", 0)
+				} else {
+					snapshot, readErr := readSnapshot(cfg.DBDSN, *snapshotPath)
+					if readErr != nil {
+						return readErr
+					}
+					r, err = eng.RunSnapshot(ctx, sc.ID, snapshot)
+				}
 				if r != nil {
 					log.Info("run finished", "status", r.Status, "rows", r.RowsReturned, "sellers", r.SellersCount, "new_cases", r.CasesNew,
 						"suppressed", r.SignalsSuppressed, "resolved", r.SignalsResolved)
