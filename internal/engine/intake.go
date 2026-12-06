@@ -98,9 +98,13 @@ func (e *Engine) BuildIntakeConfig(ctx context.Context) (*IntakeConfig, error) {
 		}
 		cfg.Scenarios = append(cfg.Scenarios, is)
 	}
+	// The connector pins exact texts: send the default text byte for byte when the panel setting is
+	// the default (the panel may have trimmed its trailing newline), otherwise the setting as stored.
 	q := DefaultContactSQL
-	if set, err := e.St.Settings(ctx); err == nil && strings.TrimSpace(set[SettingContactSQL]) != "" {
-		q = strings.TrimSpace(set[SettingContactSQL])
+	if set, err := e.St.Settings(ctx); err == nil {
+		if v := set[SettingContactSQL]; strings.TrimSpace(v) != "" && strings.TrimSpace(v) != strings.TrimSpace(DefaultContactSQL) {
+			q = v
+		}
 	}
 	cfg.Contacts = IntakeContacts{SQL: q, SHA: SHA256Hex(q), Role: ContactsRole}
 	return cfg, nil

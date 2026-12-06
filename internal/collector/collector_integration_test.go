@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +76,13 @@ func TestIntegrationCollectorToIntake(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, st.DB, `UPDATE scenarios SET active=1, schedule_kind='external', schedule_time='10:00' WHERE code='CALL-10'`)
+	// The panel stores the contacts query trimmed; the collector must still get the exact pinned text.
+	if err := st.SetSetting(ctx, engine.SettingContactSQL, strings.TrimSpace(engine.DefaultContactSQL)); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := eng.BuildIntakeConfig(ctx); err != nil || cfg.Contacts.SQL != engine.DefaultContactSQL {
+		t.Fatalf("contacts query must be the exact default text: %v", err)
+	}
 	const key = "sci_0000000000000000000000000000000000000000000000000000000000000001"
 	if _, err := st.CreateIntakeToken(ctx, "test laptop", engine.SHA256Hex(key), 0); err != nil {
 		t.Fatal(err)
