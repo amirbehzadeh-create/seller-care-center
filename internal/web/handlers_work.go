@@ -149,7 +149,7 @@ func (s *Server) renderCase(w http.ResponseWriter, r *http.Request, form callFor
 			s.fail(w, r, err)
 			return
 		}
-		if sc.ScheduleKind != engine.ScheduleExternal {
+		if !engine.IsExternal(sc.ScheduleKind) {
 			reviewOff = false
 		}
 		ev := engine.ParseEvidence(sg.Evidence)

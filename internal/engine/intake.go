@@ -6,11 +6,37 @@ import (
 	"encoding/hex"
 	"strings"
 	"time"
+
+	"htcrm/internal/jalali"
 )
 
 // ScheduleExternal is the schedule kind of a scenario whose data arrives through the daily intake
 // (laptop collector or admin upload): the server scheduler never runs it and the recheck button is off.
 const ScheduleExternal = "external"
+
+// ScheduleExternalMonthly is the same, but the collector sends it only on the scenario's Jalali
+// schedule day (e.g. the monthly spend drop on the 15th).
+const ScheduleExternalMonthly = "external_monthly"
+
+// IsExternal reports whether a schedule kind means "data arrives through the daily intake".
+func IsExternal(kind string) bool { return kind == ScheduleExternal || kind == ScheduleExternalMonthly }
+
+// IntakeDueToday reports whether an external scenario expects input on now's day.
+func IntakeDueToday(kind string, scheduleDay int, now time.Time) bool {
+	switch kind {
+	case ScheduleExternal:
+		return true
+	case ScheduleExternalMonthly:
+		_, m1, d := jalali.FromTime(now)
+		if d == scheduleDay {
+			return true
+		}
+		// Month shorter than scheduleDay: its last day.
+		_, m2, _ := jalali.FromTime(now.AddDate(0, 0, 1))
+		return m1 != m2 && d < scheduleDay
+	}
+	return false
+}
 
 // IntakeConfig is what the laptop collector needs from the server before it runs: the server is the
 // source of truth for which scenarios to collect, their thresholds and their query versions.
@@ -55,7 +81,7 @@ func (e *Engine) BuildIntakeConfig(ctx context.Context) (*IntakeConfig, error) {
 	cfg := &IntakeConfig{Day: now.Format("2006-01-02")}
 	for i := range scs {
 		sc := &scs[i]
-		if !sc.Active || sc.ScheduleKind != ScheduleExternal {
+		if !sc.Active || !IsExternal(sc.ScheduleKind) || !IntakeDueToday(sc.ScheduleKind, sc.ScheduleDay, now) {
 			continue
 		}
 		def := e.Defs.Get(sc.Code)
@@ -85,6 +111,7 @@ type IntakeStatus struct {
 	ScenarioID   int64
 	Code, Name   string
 	ScheduleTime string
+	DueToday     bool // input is expected today (always for daily; the schedule day for monthly)
 	Late         bool // grace time after the schedule time has passed and nothing arrived today
 	LastAt       *time.Time
 	LastStatus   string
@@ -105,10 +132,10 @@ func (e *Engine) IntakeStatuses(ctx context.Context, graceMinutes int) ([]Intake
 	var out []IntakeStatus
 	for i := range scs {
 		sc := &scs[i]
-		if !sc.Active || sc.ScheduleKind != ScheduleExternal {
+		if !sc.Active || !IsExternal(sc.ScheduleKind) {
 			continue
 		}
-		st := IntakeStatus{ScenarioID: sc.ID, Code: sc.Code, Name: sc.Name, ScheduleTime: sc.ScheduleTime}
+		st := IntakeStatus{DueToday: IntakeDueToday(sc.ScheduleKind, sc.ScheduleDay, now), ScenarioID: sc.ID, Code: sc.Code, Name: sc.Name, ScheduleTime: sc.ScheduleTime}
 		runs, err := e.St.Runs(ctx, sc.ID, 20)
 		if err != nil {
 			return nil, err
@@ -129,7 +156,7 @@ func (e *Engine) IntakeStatuses(ctx context.Context, graceMinutes int) ([]Intake
 				break
 			}
 		}
-		if h, m, ok := hhmm(sc.ScheduleTime); ok && !st.ArrivedToday &&
+		if h, m, ok := hhmm(sc.ScheduleTime); ok && st.DueToday && !st.ArrivedToday &&
 			now.Hour()*60+now.Minute() >= h*60+m+graceMinutes {
 			st.Late = true
 		}

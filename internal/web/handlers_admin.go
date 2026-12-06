@@ -204,7 +204,7 @@ func (s *Server) scenarioFromForm(r *http.Request) (*store.Scenario, error) {
 
 func validateScenario(sc *store.Scenario) error {
 	switch sc.ScheduleKind {
-	case "manual", "daily", "monthly_jalali", engine.ScheduleExternal:
+	case "manual", "daily", "monthly_jalali", engine.ScheduleExternal, engine.ScheduleExternalMonthly:
 	default:
 		return fmt.Errorf("نوع زمان‌بندی نامعتبر است")
 	}

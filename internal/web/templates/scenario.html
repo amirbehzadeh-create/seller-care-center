@@ -23,7 +23,8 @@
         <option value="manual" {{if eq $s.ScheduleKind "manual"}}selected{{end}}>دستی</option>
         <option value="daily" {{if eq $s.ScheduleKind "daily"}}selected{{end}}>روزانه</option>
         <option value="monthly_jalali" {{if eq $s.ScheduleKind "monthly_jalali"}}selected{{end}}>ماهانه (روز مشخص ماه شمسی)</option>
-        <option value="external" {{if eq $s.ScheduleKind "external"}}selected{{end}}>ورودی روزانه (داده از API یا بارگذاری فایل؛ سرور خودش اجرا نمی‌کند)</option>
+        <option value="external" {{if eq $s.ScheduleKind "external"}}selected{{end}}>ورودی روزانه، هر روز (داده از لپ‌تاپ یا بارگذاری فایل؛ سرور خودش اجرا نمی‌کند)</option>
+        <option value="external_monthly" {{if eq $s.ScheduleKind "external_monthly"}}selected{{end}}>ورودی روزانه، ماهانه در روز مشخص ماه شمسی (مثل افت خرج ماهانه)</option>
       </select>
     </label>
     <label>ساعت اجرا (تهران) <input name="schedule_time" value="{{$s.ScheduleTime}}" dir="ltr" placeholder="10:00"></label>

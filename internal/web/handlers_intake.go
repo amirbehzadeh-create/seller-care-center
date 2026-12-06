@@ -111,7 +111,7 @@ func (s *Server) importSnapshot(ctx context.Context, code string, body io.Reader
 		return nil, http.StatusNotFound, fmt.Errorf("سناریوی %s روی سرور نیست", code)
 	case !sc.Active:
 		return nil, http.StatusConflict, fmt.Errorf("سناریوی «%s» غیرفعال است", sc.Name)
-	case sc.ScheduleKind != engine.ScheduleExternal:
+	case !engine.IsExternal(sc.ScheduleKind):
 		return nil, http.StatusConflict, fmt.Errorf("زمان‌بندی سناریوی «%s» روی «ورودی روزانه» نیست", sc.Name)
 	}
 	run, err := s.E.IngestSnapshot(ctx, sc.ID, snap, userID)

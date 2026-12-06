@@ -32,3 +32,18 @@ func TestScenarioSnapshotRequiresCompleteUniqueRows(t *testing.T) {
 		t.Fatal("duplicate seller accepted")
 	}
 }
+
+func TestIntakeDueToday(t *testing.T) {
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	day15 := time.Date(2026, 12, 6, 10, 0, 0, 0, tz) // 15 Azar 1405
+	day16 := day15.AddDate(0, 0, 1)
+	if !IntakeDueToday(ScheduleExternal, 15, day16) {
+		t.Fatal("daily external is due every day")
+	}
+	if !IntakeDueToday(ScheduleExternalMonthly, 15, day15) || IntakeDueToday(ScheduleExternalMonthly, 15, day16) {
+		t.Fatal("monthly external is due only on its Jalali day")
+	}
+	if IntakeDueToday("monthly_jalali", 15, day15) || !IsExternal(ScheduleExternalMonthly) || IsExternal("daily") {
+		t.Fatal("only external kinds are intake kinds")
+	}
+}

@@ -17,7 +17,7 @@
     <tbody>{{range .D.Statuses}}
     <tr><td><a href="/admin/scenarios/{{.ScenarioID}}">{{.Name}}</a> <span class="muted mono small">{{.Code}}</span></td>
       <td>{{fa .ScheduleTime}}</td>
-      <td>{{if .ArrivedToday}}<span class="badge ok">رسید</span>{{else if .Late}}<span class="badge bad">نرسیده</span>{{else}}<span class="badge">در انتظار</span>{{end}}</td>
+      <td>{{if not .DueToday}}<span class="badge">امروز روزش نیست</span>{{else if .ArrivedToday}}<span class="badge ok">رسید</span>{{else if .Late}}<span class="badge bad">نرسیده</span>{{else}}<span class="badge">در انتظار</span>{{end}}</td>
       <td>{{with .LastAt}}{{jdt .}}{{else}}—{{end}}</td>
       <td>{{if .LastStatus}}{{.LastStatus}}{{else}}—{{end}}</td>
       <td>{{if .LastAt}}{{fa .LastSellers}}{{else}}—{{end}}</td>
