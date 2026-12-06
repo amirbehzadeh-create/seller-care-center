@@ -1,6 +1,6 @@
 {{define "content"}}
 <h1>ورودی روزانه</h1>
-<p class="muted">در فاز اول، سرور به دیتابیس‌های شرکت وصل نیست. کوئری‌های سناریوهایی که زمان‌بندی‌شان «ورودی روزانه» است، هر روز ساعت ۱۰ روی لپ‌تاپ تحلیلگر از راه کانکتور داده اجرا می‌شوند و نتیجه، همراه نام و شمارهٔ سلرها، با کلید API به این سرور فرستاده می‌شود. اگر ورودی تا یک ساعت بعد از ساعت اجرا نرسد، برای ادمین هشدار نشان داده می‌شود. ارسال دوم در همان روز جای اولی را می‌گیرد. دکمهٔ «بازبینی وضعیت» برای این سناریوها کار نمی‌کند.</p>
+<p class="muted">در فاز اول، سرور به دیتابیس‌های شرکت وصل نیست. کوئری‌های سناریوهایی که زمان‌بندی‌شان «ورودی روزانه» است، هر روز ساعت ۱۰ روی لپ‌تاپ تحلیلگر از راه کانکتور داده اجرا می‌شوند و نتیجه، همراه نام و شمارهٔ سلرها، با کلید API به این سرور فرستاده می‌شود. اگر ورودی تا یک ساعت بعد از ساعت اجرا نرسد، برای ادمین هشدار نشان داده می‌شود. اگر روز ورودی ماهانه بدون ورودی بگذرد، سناریو تا رسیدن ورودی هر روز دوباره خواسته می‌شود و هشدارش می‌ماند. ارسال دوم در همان روز جای اولی را می‌گیرد. دکمهٔ «بازبینی وضعیت» برای این سناریوها کار نمی‌کند.</p>
 
 {{with .D.NewKey}}
 <section class="card">
@@ -17,7 +17,7 @@
     <tbody>{{range .D.Statuses}}
     <tr><td><a href="/admin/scenarios/{{.ScenarioID}}">{{.Name}}</a> <span class="muted mono small">{{.Code}}</span></td>
       <td>{{fa .ScheduleTime}}</td>
-      <td>{{if not .DueToday}}<span class="badge">امروز روزش نیست</span>{{else if .ArrivedToday}}<span class="badge ok">رسید</span>{{else if .Late}}<span class="badge bad">نرسیده</span>{{else}}<span class="badge">در انتظار</span>{{end}}</td>
+      <td>{{if not .DueToday}}<span class="badge">امروز روزش نیست</span>{{else if .ArrivedToday}}<span class="badge ok">رسید</span>{{else if .Overdue}}<span class="badge bad">جا مانده از {{jdate .DueDay}}؛ امروز جبران می‌شود</span>{{else if .Late}}<span class="badge bad">نرسیده</span>{{else}}<span class="badge">در انتظار</span>{{end}}</td>
       <td>{{with .LastAt}}{{jdt .}}{{else}}—{{end}}</td>
       <td>{{if .LastStatus}}{{.LastStatus}}{{else}}—{{end}}</td>
       <td>{{if .LastAt}}{{fa .LastSellers}}{{else}}—{{end}}</td>

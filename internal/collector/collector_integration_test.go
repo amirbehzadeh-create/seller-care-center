@@ -20,6 +20,7 @@ import (
 
 	"htcrm/internal/collector"
 	"htcrm/internal/engine"
+	"htcrm/internal/jalali"
 	"htcrm/internal/sources"
 	"htcrm/internal/store"
 	"htcrm/internal/web"
@@ -188,6 +189,71 @@ func TestIntegrationCollectorToIntake(t *testing.T) {
 	if _, err := collector.Run(ctx, &gone); err == nil || !collector.IsUnreachable(err) {
 		t.Fatalf("server down must be reported as unreachable: %v", err)
 	}
+
+	// A monthly intake whose day (yesterday) passed without input is asked for again (catch-up)
+	// and shown as late, until an input arrives on or after that day.
+	now := time.Now().In(tz)
+	if engine.IntakeDueToday(engine.ScheduleExternalMonthly, jalaliDay(now.AddDate(0, 0, -1)), now) {
+		t.Skip("today is also yesterday's schedule day (month end); catch-up part skipped")
+	}
+	mustExec(t, st.DB, `UPDATE scenarios SET active=1, schedule_kind='external_monthly', schedule_time='10:00', schedule_day=? WHERE code='CALL-08'`,
+		jalaliDay(now.AddDate(0, 0, -1)))
+	var sc08 int64
+	st.DB.QueryRow(`SELECT id FROM scenarios WHERE code='CALL-08'`).Scan(&sc08)
+	monthly := func() (bool, engine.IntakeStatus) {
+		t.Helper()
+		cfg, err := eng.BuildIntakeConfig(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked := false
+		for _, s := range cfg.Scenarios {
+			asked = asked || s.Code == "CALL-08"
+		}
+		stats, err := eng.IntakeStatuses(ctx, 60)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range stats {
+			if s.Code == "CALL-08" {
+				return asked, s
+			}
+		}
+		t.Fatal("CALL-08 missing from intake statuses")
+		return false, engine.IntakeStatus{}
+	}
+	ingest := func(at time.Time) int64 {
+		t.Helper()
+		id, err := st.CreateRun(ctx, sc08, 1, engine.TriggerIngest, at, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.FinishRun(ctx, store.Run{ID: id, Status: "success"}); err != nil {
+			t.Fatal(err)
+		}
+		mustExec(t, st.DB, `UPDATE runs SET started_at=? WHERE id=?`, at.UTC(), id)
+		return id
+	}
+	if asked, s := monthly(); !asked || !s.Overdue || !s.Late || !s.DueToday {
+		t.Fatalf("missed monthly day must be asked again and late: asked=%v %+v", asked, s)
+	}
+	ingest(now.AddDate(0, 0, -2)) // before the schedule day: does not count
+	if asked, s := monthly(); !asked || !s.Overdue {
+		t.Fatalf("an input from before the schedule day must not end the catch-up: asked=%v %+v", asked, s)
+	}
+	id := ingest(now)
+	if asked, s := monthly(); !asked || s.Overdue || s.Late || !s.ArrivedToday {
+		t.Fatalf("catch-up arrived today: asked=%v %+v", asked, s)
+	}
+	mustExec(t, st.DB, `UPDATE runs SET started_at=? WHERE id=?`, now.AddDate(0, 0, -1).UTC(), id)
+	if asked, s := monthly(); asked || s.DueToday || s.Late {
+		t.Fatalf("input on the schedule day: not asked again: asked=%v %+v", asked, s)
+	}
+}
+
+func jalaliDay(t time.Time) int {
+	_, _, d := jalali.FromTime(t)
+	return d
 }
 
 func mustExec(t *testing.T, db *sql.DB, q string, args ...any) {

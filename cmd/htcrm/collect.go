@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -46,7 +48,7 @@ func collectCmd(cfg config, log *slog.Logger, args []string) int {
 	}
 	c := &collector.Config{
 		ServerURL: os.Getenv("HT_INTAKE_URL"), Token: os.Getenv("HT_INTAKE_TOKEN"), Roles: roles,
-		OutDir: *out, Only: *only, Force: *force, MaxRows: 20000, TimeoutSec: 300, TZ: tz, Log: log,
+		OutDir: *out, Only: *only, Force: *force, MaxRows: 20000, TimeoutSec: 300, KeepDays: keepDays(), TZ: tz, Log: log,
 	}
 	if c.ServerURL == "" || c.Token == "" || c.OutDir == "" {
 		log.Error("HT_INTAKE_URL, HT_INTAKE_TOKEN and HT_COLLECT_DIR (or -out) are required")
@@ -61,13 +63,6 @@ func collectCmd(cfg config, log *slog.Logger, args []string) int {
 			return exitRetryable
 		}
 		return exitFailed
-	}
-	for _, o := range outcomes {
-		if o.Err != nil {
-			log.Warn("scenario", "code", o.Code, "status", o.Status, "sellers", o.Sellers, "err", o.Err)
-		} else {
-			log.Info("scenario", "code", o.Code, "status", o.Status, "sellers", o.Sellers)
-		}
 	}
 	if collector.Retryable(outcomes) {
 		return exitRetryable
@@ -126,4 +121,17 @@ func connectorManifestCmd(args []string) error {
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(out)
+}
+
+// keepDays reads HT_COLLECT_KEEP_DAYS (default 14; 0 keeps every day folder).
+func keepDays() int {
+	v := strings.TrimSpace(os.Getenv("HT_COLLECT_KEEP_DAYS"))
+	if v == "" {
+		return 14
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return 14
+	}
+	return n
 }

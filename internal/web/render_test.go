@@ -92,6 +92,7 @@ func TestRenderAllPages(t *testing.T) {
 		"users":    {"Users": []store.User{*u}},
 		"intake": {"NewKey": "sci_x", "NewKeyName": "لپ‌تاپ",
 			"Statuses": []engine.IntakeStatus{{ScenarioID: 1, Code: "CALL-10", Name: "n", ScheduleTime: "10:00", Late: true, LastAt: &now, LastStatus: "failed", LastError: "x", LastSellers: 3},
+				{ScenarioID: 2, Code: "CALL-08", Name: "m", ScheduleTime: "10:00", DueToday: true, Overdue: true, Late: true, DueDay: now},
 				{ScenarioID: 2, Code: "CALL-03", Name: "m", ScheduleTime: "10:00", ArrivedToday: true}},
 			"Tokens": []store.IntakeToken{{ID: 1, Name: "a", CreatedBy: "b", CreatedAt: now, LastUsedAt: sql.NullTime{Time: now, Valid: true}},
 				{ID: 2, Name: "c", CreatedAt: now, RevokedAt: sql.NullTime{Time: now, Valid: true}}}},

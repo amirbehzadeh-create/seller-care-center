@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -44,6 +45,7 @@ type Config struct {
 	Force      bool              // ignore today's state file (collect again even if sent or failed)
 	MaxRows    int               // per query; more rows aborts the scenario (nothing partial is sent)
 	TimeoutSec int               // per query
+	KeepDays   int               // day folders (snapshots hold seller names and numbers) older than this are deleted; 0 keeps all
 	TZ         *time.Location
 	Log        *slog.Logger
 	HTTP       *http.Client
@@ -52,6 +54,7 @@ type Config struct {
 // Outcome of one scenario.
 type Outcome struct {
 	Code    string
+	Name    string
 	Status  string
 	File    string
 	Sellers int
@@ -123,6 +126,9 @@ func Run(ctx context.Context, c *Config) ([]Outcome, error) {
 		return nil, err
 	}
 	eng := &engine.Engine{Ex: sources.New(nil), TZ: c.TZ, Log: c.Log, Defs: scenarios.Default(false)}
+	if c.KeepDays > 0 {
+		PruneOld(c.OutDir, rc.Day, c.KeepDays, c.Log)
+	}
 	state := loadState(c.OutDir, rc.Day)
 	var out []Outcome
 	for _, is := range rc.Scenarios {
@@ -138,6 +144,8 @@ func Run(ctx context.Context, c *Config) ([]Outcome, error) {
 			if prev.Error != "" {
 				o.Err = errors.New(prev.Error)
 			}
+			o.Name = is.Name
+			logOutcome(c.Log, o, "already final today")
 			out = append(out, o)
 			continue
 		case !c.Force && prev.Status == StatusPushFailed && prev.File != "":
@@ -152,14 +160,28 @@ func Run(ctx context.Context, c *Config) ([]Outcome, error) {
 		if err := saveState(c.OutDir, rc.Day, state); err != nil {
 			return out, err
 		}
-		if o.Err != nil {
-			c.Log.Warn("scenario", "code", o.Code, "status", o.Status, "err", o.Err)
-		} else {
-			c.Log.Info("scenario", "code", o.Code, "status", o.Status, "sellers", o.Sellers, "file", o.File)
-		}
+		o.Name = is.Name
+		logOutcome(c.Log, o, "")
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// logOutcome writes one line per scenario. The daily runner reads "code=... status=failed name=..."
+// from these lines to name the failed scenarios and the retry command in its notification.
+func logOutcome(log *slog.Logger, o Outcome, note string) {
+	args := []any{"code", o.Code, "status", o.Status, "name", o.Name, "sellers", o.Sellers}
+	if note != "" {
+		args = append(args, "note", note)
+	}
+	if o.Err == nil {
+		log.Info("scenario", append(args, "file", o.File)...)
+		return
+	}
+	log.Warn("scenario", append(args, "err", o.Err)...)
+	if o.Status == StatusFailed {
+		log.Warn("retry", "code", o.Code, "how", "after checking the error above: run-daily.sh --retry "+o.Code)
+	}
 }
 
 func (c *Config) source(role string) (*store.DataSource, error) {
@@ -390,6 +412,53 @@ func loadState(dir, day string) map[string]stateEntry {
 		_ = json.Unmarshal(b, &st)
 	}
 	return st
+}
+
+var dayDir = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// PruneOld deletes day folders (YYYY-MM-DD) more than keep days before day. Only folders that hold
+// nothing but this collector's own files (*.json, state.json.tmp) are touched, so a wrong output
+// folder setting cannot delete anything else.
+func PruneOld(dir, day string, keep int, log *slog.Logger) {
+	today, err := time.Parse("2006-01-02", day)
+	if err != nil || keep <= 0 {
+		return
+	}
+	cutoff := today.AddDate(0, 0, -keep)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if !e.IsDir() || !dayDir.MatchString(e.Name()) {
+			continue
+		}
+		d, err := time.Parse("2006-01-02", e.Name())
+		if err != nil || !d.Before(cutoff) {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		files, err := os.ReadDir(path)
+		if err != nil {
+			continue
+		}
+		ours := true
+		for _, f := range files {
+			if !f.Type().IsRegular() || !(strings.HasSuffix(f.Name(), ".json") || f.Name() == "state.json.tmp") {
+				ours = false
+				break
+			}
+		}
+		if !ours {
+			log.Warn("old day folder kept: it holds files that are not the collector's", "folder", e.Name())
+			continue
+		}
+		if err := os.RemoveAll(path); err != nil {
+			log.Warn("old day folder not deleted", "folder", e.Name(), "err", err)
+			continue
+		}
+		log.Info("old day folder deleted", "folder", e.Name(), "keep_days", keep)
+	}
 }
 
 func saveState(dir, day string, st map[string]stateEntry) error {

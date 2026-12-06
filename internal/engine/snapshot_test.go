@@ -47,3 +47,24 @@ func TestIntakeDueToday(t *testing.T) {
 		t.Fatal("only external kinds are intake kinds")
 	}
 }
+
+func TestLastIntakeDue(t *testing.T) {
+	tz, _ := time.LoadLocation("Asia/Tehran")
+	day15 := time.Date(2026, 12, 6, 10, 0, 0, 0, tz) // 15 Azar 1405
+	start15 := time.Date(2026, 12, 6, 0, 0, 0, 0, tz)
+	if d, ok := LastIntakeDue(ScheduleExternalMonthly, 15, day15); !ok || !d.Equal(start15) {
+		t.Fatalf("on its day: %v %v", d, ok)
+	}
+	if d, ok := LastIntakeDue(ScheduleExternalMonthly, 15, day15.AddDate(0, 0, 9)); !ok || !d.Equal(start15) {
+		t.Fatalf("nine days later the due day is still the 15th: %v", d)
+	}
+	if d, ok := LastIntakeDue(ScheduleExternalMonthly, 15, day15.AddDate(0, 0, -1)); !ok || !d.Equal(start15.AddDate(0, 0, -30)) {
+		t.Fatalf("the day before: last month's 15th (15 Aban, 30 days earlier): %v", d)
+	}
+	if d, ok := LastIntakeDue(ScheduleExternal, 15, day15); !ok || !d.Equal(start15) {
+		t.Fatalf("daily: today: %v", d)
+	}
+	if _, ok := LastIntakeDue("daily", 15, day15); ok {
+		t.Fatal("server-run kinds have no intake day")
+	}
+}
