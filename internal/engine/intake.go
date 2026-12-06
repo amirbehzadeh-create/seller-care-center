@@ -99,10 +99,12 @@ func (e *Engine) BuildIntakeConfig(ctx context.Context) (*IntakeConfig, error) {
 		cfg.Scenarios = append(cfg.Scenarios, is)
 	}
 	// The connector pins exact texts: send the default text byte for byte when the panel setting is
-	// the default (the panel may have trimmed its trailing newline), otherwise the setting as stored.
+	// the default (a browser textarea saves it with CRLF line ends and the panel trims it), otherwise
+	// the setting with LF line ends.
 	q := DefaultContactSQL
 	if set, err := e.St.Settings(ctx); err == nil {
-		if v := set[SettingContactSQL]; strings.TrimSpace(v) != "" && strings.TrimSpace(v) != strings.TrimSpace(DefaultContactSQL) {
+		v := strings.ReplaceAll(set[SettingContactSQL], "\r\n", "\n")
+		if strings.TrimSpace(v) != "" && strings.TrimSpace(v) != strings.TrimSpace(DefaultContactSQL) {
 			q = v
 		}
 	}

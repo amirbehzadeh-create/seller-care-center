@@ -76,8 +76,8 @@ func TestIntegrationCollectorToIntake(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustExec(t, st.DB, `UPDATE scenarios SET active=1, schedule_kind='external', schedule_time='10:00' WHERE code='CALL-10'`)
-	// The panel stores the contacts query trimmed; the collector must still get the exact pinned text.
-	if err := st.SetSetting(ctx, engine.SettingContactSQL, strings.TrimSpace(engine.DefaultContactSQL)); err != nil {
+	// The panel stores the contacts query trimmed and with CRLF line ends (browser textarea); the collector must still get the exact pinned text.
+	if err := st.SetSetting(ctx, engine.SettingContactSQL, strings.ReplaceAll(strings.TrimSpace(engine.DefaultContactSQL), "\n", "\r\n")); err != nil {
 		t.Fatal(err)
 	}
 	if cfg, err := eng.BuildIntakeConfig(ctx); err != nil || cfg.Contacts.SQL != engine.DefaultContactSQL {
