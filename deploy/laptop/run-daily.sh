@@ -4,7 +4,7 @@
 # (pinned query list) and the results are sent to the server's intake API.
 #
 # Retry rule: only a failure that is known not to have executed a query (database or server not
-# reachable, exit code 3) is retried, every 15 minutes until 13:00 Tehran time. A query that failed
+# reachable, exit code 3) is retried, every 15 minutes until 12:45 Tehran time. A query that failed
 # halfway (outcome unknown, exit code 1) is never retried automatically; the panel shows a warning.
 #
 # Settings: ~/.config/seller-care/collector.env (mode 600, no secrets) with

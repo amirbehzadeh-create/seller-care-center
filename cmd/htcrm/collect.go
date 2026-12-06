@@ -62,6 +62,13 @@ func collectCmd(cfg config, log *slog.Logger, args []string) int {
 		}
 		return exitFailed
 	}
+	for _, o := range outcomes {
+		if o.Err != nil {
+			log.Warn("scenario", "code", o.Code, "status", o.Status, "sellers", o.Sellers, "err", o.Err)
+		} else {
+			log.Info("scenario", "code", o.Code, "status", o.Status, "sellers", o.Sellers)
+		}
+	}
 	if collector.Retryable(outcomes) {
 		return exitRetryable
 	}
