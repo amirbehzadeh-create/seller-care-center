@@ -229,6 +229,14 @@ func (e *Engine) RunSnapshot(ctx context.Context, scenarioID int64, snapshot Sce
 	return e.runScenario(ctx, scenarioID, "manual", 0, &snapshot)
 }
 
+// TriggerIngest marks runs imported through the daily intake API or the admin upload.
+const TriggerIngest = "ingest"
+
+// IngestSnapshot imports a snapshot sent by the laptop collector (or uploaded by an admin).
+func (e *Engine) IngestSnapshot(ctx context.Context, scenarioID int64, snapshot ScenarioSnapshot, userID int64) (*store.Run, error) {
+	return e.runScenario(ctx, scenarioID, TriggerIngest, userID, &snapshot)
+}
+
 func (e *Engine) runScenario(ctx context.Context, scenarioID int64, trigger string, userID int64, snapshot *ScenarioSnapshot) (*store.Run, error) {
 	sc, err := e.St.Scenario(ctx, scenarioID)
 	if err != nil {
@@ -298,7 +306,7 @@ func (e *Engine) runScenario(ctx context.Context, scenarioID int64, trigger stri
 			return fail("failed", err)
 		}
 	}
-	batches, gst, err := GroupBySeller(res, cc == nil)
+	batches, gst, err := GroupBySeller(res, cc == nil && (snapshot == nil || snapshot.Profiles == nil))
 	if err != nil {
 		return fail("failed", err)
 	}
@@ -308,6 +316,21 @@ func (e *Engine) runScenario(ctx context.Context, scenarioID int64, trigger stri
 	// imported. If the lookup fails, nothing is imported (no call may exist without its numbers).
 	var profiles map[int64]store.SellerProfile
 	var fetched int
+	if snapshot != nil && snapshot.Profiles != nil {
+		got, err := ParseProfiles(snapshot.Profiles)
+		if err != nil {
+			return fail("failed", fmt.Errorf("اطلاعات تماس همراه ورودی: %w؛ هیچ داده‌ای وارد نشد", err))
+		}
+		profiles = map[int64]store.SellerProfile{}
+		for _, b := range batches {
+			p, ok := got[b.SellerID]
+			if !ok {
+				p = store.SellerProfile{SellerID: b.SellerID}
+			}
+			profiles[b.SellerID] = p
+		}
+		fetched = len(profiles)
+	}
 	if cc != nil && len(batches) > 0 {
 		ids := make([]int64, len(batches))
 		for i, b := range batches {
@@ -428,7 +451,11 @@ func (e *Engine) runScenario(ctx context.Context, scenarioID int64, trigger stri
 	run.Status = "success"
 	var notes []string
 	if snapshot != nil {
-		notes = append(notes, "ورود محلی از رسید "+snapshot.Receipt)
+		if trigger == TriggerIngest {
+			notes = append(notes, "ورودی روزانه از رسید "+snapshot.Receipt)
+		} else {
+			notes = append(notes, "ورود محلی از رسید "+snapshot.Receipt)
+		}
 	}
 	if sn := StepNotes(steps); sn != "" {
 		notes = append(notes, sn)

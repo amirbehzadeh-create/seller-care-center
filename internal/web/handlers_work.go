@@ -142,11 +142,15 @@ func (s *Server) renderCase(w http.ResponseWriter, r *http.Request, form callFor
 		return
 	}
 	var reasons []openReason
+	reviewOff := len(open) > 0
 	for _, sg := range open {
 		sc, err := s.St.Scenario(ctx, sg.ScenarioID)
 		if err != nil {
 			s.fail(w, r, err)
 			return
+		}
+		if sc.ScheduleKind != engine.ScheduleExternal {
+			reviewOff = false
 		}
 		ev := engine.ParseEvidence(sg.Evidence)
 		reasons = append(reasons, openReason{Signal: sg, Evidence: ev, Summary: s.E.Summarize(sg.ScenarioCode, ev), Script: sc.CallScript})
@@ -169,6 +173,8 @@ func (s *Server) renderCase(w http.ResponseWriter, r *http.Request, form callFor
 	}
 	v.D["Case"] = c
 	v.D["Reasons"] = reasons
+	// Data of "daily intake" scenarios comes from the laptop; the server cannot recheck it.
+	v.D["ReviewOff"] = reviewOff
 	v.D["Task"] = task
 	v.D["FailReasons"] = frs
 	v.D["Tags"] = tags

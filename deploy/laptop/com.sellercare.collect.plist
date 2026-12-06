@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Daily 10:00 (laptop clock, set to Tehran). If the laptop was asleep, launchd runs it on wake.
+     Install: replace REPO_PATH, copy to ~/Library/LaunchAgents/, then
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.sellercare.collect.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sellercare.collect</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/zsh</string><string>REPO_PATH/deploy/laptop/run-daily.sh</string></array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/dev/null</string>
+  <key>StandardErrorPath</key><string>/dev/null</string>
+</dict>
+</plist>

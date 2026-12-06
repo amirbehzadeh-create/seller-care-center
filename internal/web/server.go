@@ -129,6 +129,12 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /admin/scenarios/save", admin(s.scenarioSave))
 	mux.Handle("POST /admin/scenarios/{id}/run", admin(s.scenarioRun))
 	mux.Handle("GET /admin/runs", sup(s.runsPage))
+	mux.Handle("GET /admin/intake", admin(s.intakePage))
+	mux.Handle("POST /admin/intake/tokens/create", admin(s.intakeTokenCreate))
+	mux.Handle("POST /admin/intake/tokens/{id}/revoke", admin(s.intakeTokenRevoke))
+	mux.Handle("POST /admin/intake/upload", admin(s.intakeUpload))
+	mux.Handle("GET /api/intake/config", s.intakeAuth(s.apiIntakeConfig))
+	mux.Handle("POST /api/intake/{code}", s.intakeAuth(s.apiIntake))
 	mux.Handle("GET /admin/sources", admin(s.sourcesPage))
 	mux.Handle("POST /admin/sources/save", admin(s.sourceSave))
 	mux.Handle("POST /admin/sources/roles", admin(s.sourceRoles))
@@ -254,6 +260,17 @@ func (s *Server) view(r *http.Request, w http.ResponseWriter, title, nav string)
 			v.D["MissedRuns"] = missed
 		} else if err != nil {
 			s.Log.Warn("missed runs check", "err", err)
+		}
+		if st, err := s.E.IntakeStatuses(r.Context(), intakeGraceMins); err == nil {
+			var late []engine.IntakeStatus
+			for _, x := range st {
+				if x.Late {
+					late = append(late, x)
+				}
+			}
+			v.D["LateIntake"] = late
+		} else {
+			s.Log.Warn("intake status check", "err", err)
 		}
 	}
 	return v

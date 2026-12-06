@@ -57,6 +57,7 @@ type Executor struct {
 	store   *store.Store
 	getenv  func(string) string
 	testGap time.Duration
+	connMu  sync.Mutex // one connector query at a time
 }
 
 type pool struct {
@@ -192,6 +193,9 @@ func (e *Executor) Query(ctx context.Context, src *store.DataSource, query strin
 	}
 	if err := sqlguard.Validate(query); err != nil {
 		return nil, err
+	}
+	if src.Kind == KindConnector {
+		return e.queryConnector(ctx, src, query, params)
 	}
 	bound, args, err := sqlguard.Bind(query, params)
 	if err != nil {

@@ -108,6 +108,16 @@ func main() {
 		level = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
+	switch os.Args[1] {
+	case "collect":
+		os.Exit(collectCmd(cfg, log, os.Args[2:]))
+	case "connector-manifest":
+		if err := connectorManifestCmd(os.Args[2:]); err != nil {
+			log.Error("fatal", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(cfg, log, os.Args[1], os.Args[2:]); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
@@ -115,7 +125,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, `usage: htcrm <serve|migrate|user|run|replan|demo-setup> [flags]`)
+	fmt.Fprintln(os.Stderr, `usage: htcrm <serve|migrate|user|run|replan|demo-setup|collect|connector-manifest> [flags]`)
 }
 
 func run(cfg config, log *slog.Logger, cmd string, args []string) error {

@@ -122,10 +122,19 @@ type StepStat struct {
 // the step says MissingKeep), and the step's Keep rule can drop it on its values.
 // Any error or truncated step fails the whole collection: a partial list must never look complete.
 func (e *Engine) Collect(ctx context.Context, d *scenarios.Definition, params map[string]any, firstPurpose string) (*sources.Result, []StepStat, error) {
-	var stats []StepStat
 	srcs, err := e.StepSources(ctx, d)
 	if err != nil {
 		return nil, nil, err
+	}
+	return e.CollectWith(ctx, d, srcs, params, firstPurpose)
+}
+
+// CollectWith runs the steps on the given sources (one per step, in order). It needs no app database,
+// so the laptop collector uses it with connector sources.
+func (e *Engine) CollectWith(ctx context.Context, d *scenarios.Definition, srcs []*store.DataSource, params map[string]any, firstPurpose string) (*sources.Result, []StepStat, error) {
+	var stats []StepStat
+	if len(srcs) != len(d.Steps) {
+		return nil, nil, fmt.Errorf("تعداد منبع‌ها با تعداد مرحله‌ها یکی نیست")
 	}
 	first, src := d.Steps[0], srcs[0]
 	res, err := e.Ex.Query(ctx, src, first.SQL(), params, firstPurpose)

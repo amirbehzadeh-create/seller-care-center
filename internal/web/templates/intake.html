@@ -1,0 +1,56 @@
+{{define "content"}}
+<h1>ورودی روزانه</h1>
+<p class="muted">در فاز اول، سرور به دیتابیس‌های شرکت وصل نیست. کوئری‌های سناریوهایی که زمان‌بندی‌شان «ورودی روزانه» است، هر روز ساعت ۱۰ روی لپ‌تاپ تحلیلگر از راه کانکتور داده اجرا می‌شوند و نتیجه، همراه نام و شمارهٔ سلرها، با کلید API به این سرور فرستاده می‌شود. اگر ورودی تا یک ساعت بعد از ساعت اجرا نرسد، برای ادمین هشدار نشان داده می‌شود. ارسال دوم در همان روز جای اولی را می‌گیرد. دکمهٔ «بازبینی وضعیت» برای این سناریوها کار نمی‌کند.</p>
+
+{{with .D.NewKey}}
+<section class="card">
+  <h2>کلید تازه: {{$.D.NewKeyName}}</h2>
+  <p class="flash err">این کلید فقط همین یک بار نشان داده می‌شود. آن را در Keychain لپ‌تاپ ذخیره کنید و در هیچ فایل، پیام یا مخزن کدی نگذارید.</p>
+  <p class="mono" dir="ltr">{{.}}</p>
+</section>
+{{end}}
+
+<section class="card">
+  <h2>وضعیت امروز</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>سناریو</th><th>ساعت اجرا</th><th>امروز</th><th>آخرین ورودی</th><th>نتیجه</th><th>سلرها</th><th>خطا</th></tr></thead>
+    <tbody>{{range .D.Statuses}}
+    <tr><td><a href="/admin/scenarios/{{.ScenarioID}}">{{.Name}}</a> <span class="muted mono small">{{.Code}}</span></td>
+      <td>{{fa .ScheduleTime}}</td>
+      <td>{{if .ArrivedToday}}<span class="badge ok">رسید</span>{{else if .Late}}<span class="badge bad">نرسیده</span>{{else}}<span class="badge">در انتظار</span>{{end}}</td>
+      <td>{{with .LastAt}}{{jdt .}}{{else}}—{{end}}</td>
+      <td>{{if .LastStatus}}{{.LastStatus}}{{else}}—{{end}}</td>
+      <td>{{if .LastAt}}{{fa .LastSellers}}{{else}}—{{end}}</td>
+      <td class="small">{{.LastError}}</td></tr>
+    {{else}}<tr><td colspan="7">هیچ سناریوی فعالی روی «ورودی روزانه» نیست. در صفحهٔ هر سناریو زمان‌بندی را «ورودی روزانه» کنید.</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>بارگذاری دستی فایل</h2>
+  <p class="muted">اگر API در دسترس نبود، فایلی را که اجراکنندهٔ لپ‌تاپ ساخته (پوشهٔ ورودی‌ها، <code>‎&lt;روز&gt;/&lt;کد سناریو&gt;.json</code>) اینجا بارگذاری کنید. همان بررسی‌های API روی آن انجام می‌شود.</p>
+  <form method="post" action="/admin/intake/upload" enctype="multipart/form-data" class="grid">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label>فایل <input type="file" name="file" accept="application/json,.json" required></label>
+    <div class="row full"><button class="primary">ثبت ورودی</button></div>
+  </form>
+</section>
+
+<section class="card">
+  <h2>کلیدهای API</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>نام</th><th>ساخته‌شده</th><th>آخرین استفاده</th><th>وضعیت</th><th></th></tr></thead>
+    <tbody>{{range .D.Tokens}}
+    <tr><td>{{.Name}}</td><td>{{jdt .CreatedAt}}{{with .CreatedBy}} <span class="muted small">({{.}})</span>{{end}}</td>
+      <td>{{if .LastUsedAt.Valid}}{{jdt .LastUsedAt.Time}}{{else}}—{{end}}</td>
+      <td>{{if .RevokedAt.Valid}}<span class="badge bad">باطل‌شده</span>{{else}}<span class="badge ok">فعال</span>{{end}}</td>
+      <td>{{if not .RevokedAt.Valid}}<form method="post" action="/admin/intake/tokens/{{.ID}}/revoke"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button>باطل کردن</button></form>{{end}}</td></tr>
+    {{else}}<tr><td colspan="5">هنوز کلیدی ساخته نشده است.</td></tr>{{end}}</tbody>
+  </table></div>
+  <form method="post" action="/admin/intake/tokens/create" class="grid">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label>نام کلید تازه <input name="name" required maxlength="100" placeholder="لپ‌تاپ امیر"></label>
+    <div class="row full"><button class="primary">ساختن کلید</button></div>
+  </form>
+</section>
+{{end}}

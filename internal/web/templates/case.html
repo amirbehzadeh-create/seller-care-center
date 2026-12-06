@@ -23,12 +23,18 @@
 <section class="card">
   <div class="head-row">
     <h2>دلیل‌های باز برای تماس</h2>
+    {{if not .D.ReviewOff}}
     <form method="post" action="/cases/{{$c.ID}}/review" class="inline">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <button class="secondary" title="شرط هر دلیل همین الان دوباره از منبع داده بررسی می‌شود؛ دلیل‌های برطرف‌شده خودکار بسته می‌شوند">بازبینی وضعیت</button>
     </form>
+    {{end}}
   </div>
+  {{if .D.ReviewOff}}
+  <p class="muted">دادهٔ این پرونده از «ورودی روزانه» آمده و سرور فعلاً به دیتابیس دسترسی ندارد؛ عددها مال آخرین ورودی روزانه است (زمان «آخرین شناسایی» زیر هر دلیل).</p>
+  {{else}}
   <p class="muted">قبل از تماس «بازبینی وضعیت» را بزنید. اگر مشکل سلر برطرف شده باشد، دلیل خودکار بسته می‌شود و اگر دلیلی نماند، پرونده بدون تماس بسته می‌شود.</p>
+  {{end}}
   {{range .D.Reasons}}
   <article class="reason">
     <h3>{{.Signal.ScenarioName}} <span class="muted mono small">{{.Signal.ScenarioCode}}</span></h3>

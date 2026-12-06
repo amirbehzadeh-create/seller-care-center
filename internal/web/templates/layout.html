@@ -37,6 +37,7 @@
   <a href="/plan" class="{{if eq .Nav "admin/plan"}}on{{end}}">برنامه و ظرفیت</a>
   <a href="/admin/runs" class="{{if eq .Nav "admin/runs"}}on{{end}}">اجراها</a>
   {{if isAdmin .User}}
+  <a href="/admin/intake" class="{{if eq .Nav "admin/intake"}}on{{end}}">ورودی روزانه</a>
   <a href="/admin/sources" class="{{if eq .Nav "admin/sources"}}on{{end}}">منابع داده</a>
   <a href="/admin/contacts" class="{{if eq .Nav "admin/contacts"}}on{{end}}">اطلاعات سلر</a>
   <a href="/admin/lists" class="{{if eq .Nav "admin/lists"}}on{{end}}">علت‌ها و برچسب‌ها</a>
@@ -50,6 +51,7 @@
   {{if .Flash}}<div class="flash ok">{{.Flash}}</div>{{end}}
   {{if .Err}}<div class="flash err">{{.Err}}</div>{{end}}
   {{range .D.MissedRuns}}<div class="flash err">اجرای ماهانهٔ «{{.Name}}» <span class="muted mono small">{{.Code}}</span> در {{jdate .Slot}} انجام نشد. اجرای خودکار جبرانی ندارد؛ از <a href="/admin/scenarios/{{.ScenarioID}}">صفحهٔ سناریو</a> دستی اجرا کنید.</div>{{end}}
+  {{range .D.LateIntake}}<div class="flash err">ورودی امروز «{{.Name}}» <span class="muted mono small">{{.Code}}</span> هنوز نرسیده است (ساعت اجرا {{fa .ScheduleTime}}). <a href="/admin/intake">ورودی روزانه</a> را ببینید.</div>{{end}}
   {{template "content" .}}
 </main>
 </body>
