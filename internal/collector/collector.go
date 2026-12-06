@@ -414,6 +414,23 @@ func loadState(dir, day string) map[string]stateEntry {
 	return st
 }
 
+// CheckDir makes sure the snapshot folder exists, is private, and can be listed and written.
+func CheckDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	if _, err := os.ReadDir(dir); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".preflight-*")
+	if err != nil {
+		return err
+	}
+	name := f.Name()
+	f.Close()
+	return os.Remove(name)
+}
+
 var dayDir = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // PruneOld deletes day folders (YYYY-MM-DD) more than keep days before day. Only folders that hold

@@ -33,8 +33,23 @@ func collectCmd(cfg config, log *slog.Logger, args []string) int {
 	only := fs.String("scenario", "", "collect only this scenario code")
 	out := fs.String("out", envOr("HT_COLLECT_DIR", ""), "private folder for snapshot files")
 	force := fs.Bool("force", false, "collect again even if today's state says sent or failed")
+	preflight := fs.Bool("preflight", false, "only check that the snapshot folder can be read and written (no server, no query)")
 	if err := fs.Parse(args); err != nil {
 		return exitFailed
+	}
+	if *preflight {
+		// macOS asks once per binary for access to Desktop/Documents; the daily runner calls this first,
+		// with a time limit, so a waiting permission prompt is reported instead of hanging the job.
+		if *out == "" {
+			log.Error("HT_COLLECT_DIR (or -out) is required")
+			return exitFailed
+		}
+		if err := collector.CheckDir(*out); err != nil {
+			log.Error("preflight", "err", err)
+			return exitFailed
+		}
+		log.Info("preflight ok")
+		return exitOK
 	}
 	tz, err := time.LoadLocation(cfg.TZ)
 	if err != nil {

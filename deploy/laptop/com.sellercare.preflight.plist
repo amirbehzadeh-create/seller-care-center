@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Preflight of the daily collector, never scheduled: run it by hand, while at the laptop, after
+     installing a new binary or updating python, so any macOS permission prompt appears now:
+       launchctl kickstart gui/$(id -u)/com.sellercare.preflight
+     It runs in the same launchd context as the 10:00 job, touches the vault once and queries nothing.
+     Install: replace REPO_PATH, copy to ~/Library/LaunchAgents/, then
+     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.sellercare.preflight.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.sellercare.preflight</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/zsh</string><string>REPO_PATH/deploy/laptop/run-daily.sh</string><string>--preflight</string></array>
+  <key>RunAtLoad</key><false/>
+  <key>ProcessType</key><string>Interactive</string>
+  <key>StandardOutPath</key><string>/dev/null</string>
+  <key>StandardErrorPath</key><string>/dev/null</string>
+</dict>
+</plist>

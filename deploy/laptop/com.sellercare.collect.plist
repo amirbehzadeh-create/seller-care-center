@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Daily 10:00 (laptop clock, set to Tehran). If the laptop was asleep, launchd runs it on wake.
-     Install: replace REPO_PATH, copy to ~/Library/LaunchAgents/, then
+     Install: replace REPO_PATH, copy to ~/Library/LaunchAgents/, also install com.sellercare.preflight.plist, then
      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.sellercare.collect.plist -->
 <plist version="1.0">
 <dict>
